@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   ExternalLink,
   FolderOpen,
+  GitCompare,
   Pencil,
   RefreshCw,
   Save,
@@ -40,8 +41,10 @@ import {
 } from "../api/queries";
 import DocEditor from "../components/DocEditor";
 import { DocIssueList } from "../components/DocIssueList";
+import DiffModal from "../components/DiffModal";
 import { Markdown } from "../components/Markdown";
 import { FindingList, RiskBadge } from "../components/SecurityKit";
+import TagEditor from "../components/TagEditor";
 import { useToast } from "../components/Toast";
 import { Badge, Button, EmptyState, Modal, Skeleton } from "../components/ui";
 import { useI18n } from "../i18n";
@@ -86,6 +89,8 @@ export default function SkillDetailPage({ skill, onBack }: SkillDetailPageProps)
 
   const [checkResult, setCheckResult] = useState<UpdateCheckOutcome | null>(null);
   const [showApplyConfirm, setShowApplyConfirm] = useState(false);
+  /// 只读双栏 diff（REVIEW C.2 #7）。
+  const [showDiff, setShowDiff] = useState(false);
 
   // ------------------------------------------------------------------
   // §9.3 编辑器：草稿 + 防抖实时校验（错误阻断保存、告警不阻断）
@@ -276,6 +281,12 @@ export default function SkillDetailPage({ skill, onBack }: SkillDetailPageProps)
                 <RefreshCw size={13} className={check.isPending ? "animate-spin" : ""} />
                 {t(skill.originKind === "git" ? "detail.updateCheckGit" : "detail.updateCheckLocal")}
               </Button>
+              {checkResult?.upstreamSkillMd != null && (
+                <Button variant="ghost" size="sm" onClick={() => setShowDiff(true)}>
+                  <GitCompare size={13} />
+                  {t("detail.viewDiff")}
+                </Button>
+              )}
             </div>
             {check.isPending && <Skeleton className="mt-3 h-12 w-full rounded-[8px]" />}
             {checkResult && (
@@ -515,11 +526,21 @@ export default function SkillDetailPage({ skill, onBack }: SkillDetailPageProps)
             </div>
           </section>
 
+          <TagEditor skillId={skill.id} />
           {renderUpdateCard()}
           {renderSecurityCard()}
           {renderDeployCard()}
         </div>
       </div>
+
+      {/* 只读双栏 diff（REVIEW C.2 #7）：本地正本 vs 上游远端最新 */}
+      <DiffModal
+        open={showDiff}
+        onClose={() => setShowDiff(false)}
+        skillName={skill.name}
+        localText={doc.data ?? ""}
+        upstreamText={checkResult?.upstreamSkillMd ?? null}
+      />
 
       {/* 应用更新前确认：diff 摘要已展示，此处明确「旧版进回收站」 */}
       <Modal

@@ -142,7 +142,9 @@ fn undeploy_rejects_real_dir_and_foreign_link_and_reports_absent() {
     let report = undeploy(env.undeploy_req(vec![ut(&env, "agentA")])).unwrap();
     assert_eq!(
         report.results[0].outcome,
-        ToolUndeployOutcome::Skipped { reason: "already_absent".to_string() }
+        ToolUndeployOutcome::Skipped {
+            reason: "already_absent".to_string()
+        }
     );
 }
 
@@ -170,7 +172,9 @@ fn undeploy_skips_when_target_swapped_after_precheck() {
 
     assert_eq!(
         report.results[0].outcome,
-        ToolUndeployOutcome::Skipped { reason: "state_changed".to_string() }
+        ToolUndeployOutcome::Skipped {
+            reason: "state_changed".to_string()
+        }
     );
     // 偷换进来的真实目录必须原样保留。
     assert!(env.target_path("agentA").join("user-swapped.txt").exists());
@@ -197,7 +201,10 @@ fn undeploy_moves_edited_copy_to_trash() {
 
     // 用户改动随副本进 trash，可找回。
     let trashed = env.trash.join(NOW_MS.to_string()).join("skill-a");
-    assert!(trashed.join("user-edit.txt").exists(), "用户改动必须在 trash 中");
+    assert!(
+        trashed.join("user-edit.txt").exists(),
+        "用户改动必须在 trash 中"
+    );
     assert!(trashed.join("SKILL.md").exists());
     assert!(trashed.join(SOURCE_MARKER_FILE).exists());
 }

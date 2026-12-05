@@ -11,13 +11,11 @@ use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use skillbox_domain::{AppError, AppResult, ToolId};
-use skillbox_ports::{
-    Clock, EntryKind, EntryMeta, FileSystem, MemoryScanCache, ScanCache,
-};
+use skillbox_ports::{Clock, EntryKind, EntryMeta, FileSystem, MemoryScanCache, ScanCache};
 
 use super::parse_frontmatter_head;
-use crate::types::{CancellationToken, ScanRequest, ScanRoot, SkipReason};
 use crate::scan::scan;
+use crate::types::{CancellationToken, ScanRequest, ScanRoot, SkipReason};
 
 // ---------------------------------------------------------------------------
 // FakeFileSystem / FakeClock
@@ -234,7 +232,10 @@ fn depth_limit_blocks_level_seven() {
     for level in 1..=7 {
         path = path.join(format!("l{level}"));
         fake.dir(&path);
-        fake.file(path.join("SKILL.md"), skill_md(&format!("skill-l{level}"), "d"));
+        fake.file(
+            path.join("SKILL.md"),
+            skill_md(&format!("skill-l{level}"), "d"),
+        );
     }
     let fake = Arc::new(fake);
     let mut req = base_req(fake);
@@ -361,7 +362,10 @@ fn incremental_cache_hit_skips_skill_md_reads() {
     // 指纹变化（skill-b 内容变长 → 子项 size 变）→ 仅 b 失效重读。
     Arc::get_mut(&mut fake)
         .expect("scan 请求已释放，FakeFs 应唯一持有")
-        .file("/t/r/b/SKILL.md", skill_md("b-renamed", "内容已变化，长度不同"));
+        .file(
+            "/t/r/b/SKILL.md",
+            skill_md("b-renamed", "内容已变化，长度不同"),
+        );
     let mut req3 = base_req(fake.clone());
     req3.roots = vec![ScanRoot::new("/t/r")];
     req3.incremental = true;
@@ -381,7 +385,10 @@ fn cancel_returns_partial_report() {
     for i in 0..300 {
         let d = format!("/t/r/s{i}");
         fake.dir(d.clone());
-        fake.file(format!("{d}/SKILL.md"), skill_md(&format!("s{i}"), "取消测试"));
+        fake.file(
+            format!("{d}/SKILL.md"),
+            skill_md(&format!("s{i}"), "取消测试"),
+        );
     }
     let fake = Arc::new(fake);
     let mut req = base_req(fake);
@@ -469,14 +476,21 @@ fn oversized_skill_md_is_truncated_to_8kb() {
     fake.dir("/t/r/big");
     // frontmatter 在头部，后接 20 KB 填充——只有前 8 KB 会被读。
     let body = "x".repeat(20 * 1024);
-    fake.file("/t/r/big/SKILL.md", format!("---\nname: big\n description: d\n---\n{body}"));
+    fake.file(
+        "/t/r/big/SKILL.md",
+        format!("---\nname: big\n description: d\n---\n{body}"),
+    );
     let fake = Arc::new(fake);
     let mut req = base_req(fake.clone());
     req.roots = vec![ScanRoot::new("/t/r")];
 
     let report = scan(req, CancellationToken::new(), |_| {}).unwrap();
 
-    assert_eq!(fake.last_head_limit.load(Ordering::Relaxed), 8192, "read_head 上限必须是 8KB");
+    assert_eq!(
+        fake.last_head_limit.load(Ordering::Relaxed),
+        8192,
+        "read_head 上限必须是 8KB"
+    );
     let big = report.skills.iter().find(|s| s.dir_name == "big").unwrap();
     assert_eq!(big.name.as_deref(), Some("big"));
 }
@@ -498,14 +512,19 @@ fn discovery_carries_tool_and_read_only_flags() {
     let mut req = base_req(fake);
     req.roots = vec![
         ScanRoot::new("/t/claude").for_tool(ToolId("claude_code".into())),
-        ScanRoot::new("/t/cache").for_tool(ToolId("claude_code".into())).read_only(),
+        ScanRoot::new("/t/cache")
+            .for_tool(ToolId("claude_code".into()))
+            .read_only(),
         ScanRoot::new("/t/lib"),
     ];
 
     let report = scan(req, CancellationToken::new(), |_| {}).unwrap();
 
     let a = report.skills.iter().find(|s| s.dir_name == "a").unwrap();
-    assert_eq!(a.tool_id.as_ref().map(|t| t.0.as_str()), Some("claude_code"));
+    assert_eq!(
+        a.tool_id.as_ref().map(|t| t.0.as_str()),
+        Some("claude_code")
+    );
     assert!(!a.read_only);
     let b = report.skills.iter().find(|s| s.dir_name == "b").unwrap();
     assert!(b.read_only, "extra_scan_dirs 根必须是只读");
@@ -522,7 +541,12 @@ fn unreadable_root_degrades_to_warning() {
     // /t/broken 只在 metas 里伪造一个"存在但不可枚举"的目录：不登记 dirs。
     fake.metas.insert(
         PathBuf::from("/t/broken"),
-        EntryMeta { name: "broken".into(), kind: EntryKind::Dir, len: 0, modified_ms: 0 },
+        EntryMeta {
+            name: "broken".into(),
+            kind: EntryKind::Dir,
+            len: 0,
+            modified_ms: 0,
+        },
     );
     let fake = Arc::new(fake);
     let mut req = base_req(fake);
@@ -561,7 +585,10 @@ fn frontmatter_parsing_variants() {
     );
     // 无 frontmatter / 畸形。
     assert_eq!(parse_frontmatter_head(b"# just markdown"), (None, None));
-    assert_eq!(parse_frontmatter_head(b"---\nname: unclosed"), (Some("unclosed".into()), None));
+    assert_eq!(
+        parse_frontmatter_head(b"---\nname: unclosed"),
+        (Some("unclosed".into()), None)
+    );
     // 缺 description。
     assert_eq!(
         parse_frontmatter_head(b"---\nname: only\n---\n"),

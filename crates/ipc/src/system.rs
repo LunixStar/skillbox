@@ -9,8 +9,9 @@ use std::path::{Path, PathBuf};
 
 use skillbox_domain::{AppError, AppResult, SkillId, ToolId};
 use skillbox_engine::{
-    cache_clear, cache_inspect, tool_deploy_dir, trash_list, trash_restore, CacheClearReport,
-    CacheEntry, PathScope, TrashEntry, TrashRestoreOutcome, ToolOverrides,
+    cache_clear, cache_inspect, logs_export, tool_deploy_dir, trash_list, trash_restore,
+    AuditEntry, CacheClearReport, CacheEntry, PathScope, ToolOverrides, TrashEntry,
+    TrashRestoreOutcome,
 };
 use tauri::State;
 
@@ -24,14 +25,42 @@ pub fn system_open_path(state: State<'_, AppState>, id: String) -> AppResult<()>
     }
     let path = resolve_path_id(&state, &id)?;
     if !state.fs.exists(&path) {
-        return Err(AppError::not_found(format!("路径不存在: {}", path.display())));
+        return Err(AppError::not_found(format!(
+            "路径不存在: {}",
+            path.display()
+        )));
     }
     open_in_file_manager(&path)
 }
 
+/// 日志导出（§9.4）：`logs/` 全部文本日志 + 最近 500 条 `audit_log`
+/// 打成 zip，存到 `~/.skillbox/logs/skillbox-log-<ts>.zip`，返回路径
+/// （前端展示并可调 `system_open_path("logs")` 打开目录）。
 #[tauri::command]
-pub fn system_logs_export() -> AppResult<()> {
-    Err(AppError::internal("尚未实现：日志导出（Phase 4）"))
+pub fn system_logs_export(state: State<'_, AppState>) -> AppResult<String> {
+    let rows = state.store.audit_log_recent(500)?;
+    let entries: Vec<AuditEntry> = rows
+        .into_iter()
+        .map(|r| AuditEntry {
+            at_ms: r.at,
+            kind: r.kind,
+            target: r.target,
+            message: r.message,
+        })
+        .collect();
+    let ts = state.clock.now_ms();
+    let dest = state.logs_dir.join(format!("skillbox-log-{ts}.zip"));
+    let outcome = logs_export(state.fs.as_ref(), &state.logs_dir, &entries, &dest)?;
+    state.log_event(
+        "logs_export",
+        "logs",
+        &format!(
+            "导出 {} 个文件 → {}",
+            outcome.file_count,
+            outcome.path.display()
+        ),
+    );
+    Ok(outcome.path.to_string_lossy().into_owned())
 }
 
 #[tauri::command]
@@ -46,14 +75,26 @@ pub fn system_cache_clear(
     names: Option<Vec<String>>,
     dry_run: bool,
 ) -> AppResult<CacheClearReport> {
-    cache_clear(
+    let report = cache_clear(
         state.fs.as_ref(),
         state.linker.as_ref(),
         None,
         &state.cache_root,
         names.as_deref(),
         dry_run,
-    )
+    )?;
+    if !dry_run {
+        state.log_event(
+            "cache_clear",
+            "cache",
+            &format!(
+                "清除 {} 项，释放 {} 字节",
+                report.removed.len(),
+                report.freed_bytes
+            ),
+        );
+    }
+    Ok(report)
 }
 
 #[tauri::command]
@@ -71,9 +112,11 @@ pub fn system_trash_restore(
     dry_run: bool,
 ) -> AppResult<TrashRestoreOutcome> {
     if dest != "central" {
-        return Err(AppError::invalid_input("v1 仅支持恢复到中央库（dest = \"central\"）"));
+        return Err(AppError::invalid_input(
+            "v1 仅支持恢复到中央库（dest = \"central\"）",
+        ));
     }
-    trash_restore(
+    let outcome = trash_restore(
         state.fs.as_ref(),
         None,
         &state.trash_root,
@@ -81,7 +124,15 @@ pub fn system_trash_restore(
         &name,
         &state.central_root,
         dry_run,
-    )
+    )?;
+    if !dry_run {
+        state.log_event(
+            "trash_restore",
+            &name,
+            &format!("从 trash/{slot} 恢复到 {}", outcome.restored_to.display()),
+        );
+    }
+    Ok(outcome)
 }
 
 /// 路径 id → 绝对路径（只接受后端生成的 id，§8 硬约束）。

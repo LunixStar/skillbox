@@ -6,12 +6,12 @@ use std::path::PathBuf;
 
 use skillbox_domain::{AppError, AppResult, SkillId, SkillMeta};
 use skillbox_engine::{
-    doc_read, doc_write, install, remove_skill, rescan_after_doc_save, validate_meta, validate_text,
-    DocCheckReport, DocWriteOutcome, InstallOutcome, InstallRequest, InstallSource, RemoveMode,
-    RemoveSkillOutcome,
+    doc_read, doc_write, install, remove_skill, rescan_after_doc_save, validate_meta,
+    validate_text, DocCheckReport, DocWriteOutcome, InstallOutcome, InstallRequest, InstallSource,
+    RemoveMode, RemoveSkillOutcome,
 };
 use skillbox_ports::OriginInfo;
-use skillbox_store::TargetRow;
+use skillbox_store::{SkillTagRow, Store as DbStore, TargetRow};
 use tauri::State;
 
 use crate::state::AppState;
@@ -44,11 +44,21 @@ pub fn library_install_local(
     dry_run: bool,
 ) -> AppResult<InstallOutcome> {
     let req = InstallRequest {
-        source: InstallSource::Local { path: PathBuf::from(path) },
+        source: InstallSource::Local {
+            path: PathBuf::from(path),
+        },
         name,
         keep_in_place,
     };
-    install(req, dry_run, &state.install_context())
+    let outcome = install(req, dry_run, &state.install_context())?;
+    if !dry_run {
+        state.log_event(
+            "install",
+            &outcome.name,
+            &format!("本地入库 → {}", outcome.canonical_path.display()),
+        );
+    }
+    Ok(outcome)
 }
 
 #[tauri::command]
@@ -61,11 +71,23 @@ pub fn library_install_git(
     dry_run: bool,
 ) -> AppResult<InstallOutcome> {
     let req = InstallRequest {
-        source: InstallSource::Git { url, subpath, revision },
+        source: InstallSource::Git {
+            url,
+            subpath,
+            revision,
+        },
         name,
         keep_in_place: false,
     };
-    install(req, dry_run, &state.install_context())
+    let outcome = install(req, dry_run, &state.install_context())?;
+    if !dry_run {
+        state.log_event(
+            "install",
+            &outcome.name,
+            &format!("git 入库 → {}", outcome.canonical_path.display()),
+        );
+    }
+    Ok(outcome)
 }
 
 /// `library_remove`（§8：remove 需 mode: undeploy | delete）。
@@ -76,9 +98,15 @@ pub fn library_remove(
     mode: RemoveMode,
     dry_run: bool,
 ) -> AppResult<RemoveSkillOutcome> {
+    // 日志用名先取（真删后索引行已不存在）。
+    let name = skill_meta(&state, skill_id)?.name;
     let index = state.index_view()?;
     let ctx = state.ops_context();
-    remove_skill(skill_id, mode, dry_run, &index, &ctx)
+    let outcome = remove_skill(skill_id, mode, dry_run, &index, &ctx)?;
+    if !dry_run {
+        state.log_event("remove", &name, &format!("移除（mode = {:?}）", mode));
+    }
+    Ok(outcome)
 }
 
 #[tauri::command]
@@ -136,9 +164,43 @@ pub fn library_doc_validate(
     let meta = skill_meta(&state, skill_id)?;
     let dir = meta.canonical_path;
     match contents {
-        Some(text) => Ok(validate_text(state.fs.as_ref(), &dir, &text, Some(&meta.name))),
+        Some(text) => Ok(validate_text(
+            state.fs.as_ref(),
+            &dir,
+            &text,
+            Some(&meta.name),
+        )),
         None => validate_meta(state.fs.as_ref(), &dir, Some(&meta.name)),
     }
+}
+
+/// 全部 (skill, tag) 行（卡片标签展示与标签筛选的数据源）。
+#[tauri::command]
+pub fn library_tags_list(state: State<'_, AppState>) -> AppResult<Vec<SkillTagRow>> {
+    state.store.list_all_tags()
+}
+
+/// 整组替换某 skill 的标签（trim / 去重 / ≤32 字符 / ≤16 个）。
+/// `dry_run` 只做校验并返回归一化预览，零写盘。
+#[tauri::command]
+pub fn library_tags_set(
+    state: State<'_, AppState>,
+    skill_id: SkillId,
+    tags: Vec<String>,
+    dry_run: bool,
+) -> AppResult<Vec<String>> {
+    if dry_run {
+        skill_meta(&state, skill_id)?;
+        return DbStore::normalize_tags(&tags);
+    }
+    let applied = state.store.set_skill_tags(skill_id, &tags)?;
+    let name = skill_meta(&state, skill_id)?.name;
+    state.log_event(
+        "tags_set",
+        &name,
+        &format!("标签设为 [{}]", applied.join(", ")),
+    );
+    Ok(applied)
 }
 
 /// skill 正本目录（store 记录解析；doc 命令共用）。

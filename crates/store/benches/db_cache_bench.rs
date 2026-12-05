@@ -33,8 +33,11 @@ fn build_tree(root: &Path, total: usize) {
             if j % 10 == 0 {
                 std::fs::write(
                     dir.join("SKILL.md"),
-                    format!("---\nname: bench-{g}-{j}\ndescription: bench skill {g}/{j}\n---\n正文。\n"),
-                ).unwrap();
+                    format!(
+                        "---\nname: bench-{g}-{j}\ndescription: bench skill {g}/{j}\n---\n正文。\n"
+                    ),
+                )
+                .unwrap();
             } else if j % 5 == 0 {
                 std::fs::write(dir.join("notes.md"), "filler\n").unwrap();
             }
@@ -84,11 +87,21 @@ fn run_tier_both(target: usize, base: &Path) {
     let mem_cache: Arc<Mutex<dyn ScanCache>> = Arc::new(Mutex::new(MemoryScanCache::new()));
 
     let t3 = Instant::now();
-    let cold_mem = scan(make_req(mem_cache.clone()), CancellationToken::new(), |_| {}).unwrap();
+    let cold_mem = scan(
+        make_req(mem_cache.clone()),
+        CancellationToken::new(),
+        |_| {},
+    )
+    .unwrap();
     let cold_mem_ms = t3.elapsed().as_millis();
 
     let t4 = Instant::now();
-    let warm_mem = scan(make_req(mem_cache.clone()), CancellationToken::new(), |_| {}).unwrap();
+    let warm_mem = scan(
+        make_req(mem_cache.clone()),
+        CancellationToken::new(),
+        |_| {},
+    )
+    .unwrap();
     let warm_mem_ms = t4.elapsed().as_millis();
 
     println!(

@@ -22,9 +22,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use skillbox_domain::{AppError, AppResult, SkillId};
-use skillbox_ports::{
-    FileSystem, Hasher, IndexStore, Linker, OriginInfo, WatchMute,
-};
+use skillbox_ports::{FileSystem, Hasher, IndexStore, Linker, OriginInfo, WatchMute};
 
 use crate::deploy::write::MuteGuard;
 use crate::doctor::hash_dir;
@@ -90,7 +88,10 @@ pub struct DocWriteOutcome {
 pub fn doc_read(fs: &dyn FileSystem, skill_dir: &Path) -> AppResult<String> {
     let path = skill_dir.join(SKILL_FILE);
     if !fs.exists(&path) {
-        return Err(AppError::not_found(format!("SKILL.md 不存在: {}", path.display())));
+        return Err(AppError::not_found(format!(
+            "SKILL.md 不存在: {}",
+            path.display()
+        )));
     }
     fs.read_to_string(&path)
 }
@@ -136,7 +137,10 @@ pub fn doc_write(
         let mut message = String::from("文档校验未通过，已拒绝写入:");
         for issue in &report.errors {
             if issue.line > 0 {
-                message.push_str(&format!("\n- [{}] {}（第 {} 行）", issue.rule, issue.message, issue.line));
+                message.push_str(&format!(
+                    "\n- [{}] {}（第 {} 行）",
+                    issue.rule, issue.message, issue.line
+                ));
             } else {
                 message.push_str(&format!("\n- [{}] {}", issue.rule, issue.message));
             }

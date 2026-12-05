@@ -243,7 +243,9 @@ pub fn deploy_to_tools(
             } else if overwrite_authorized(state, &policy) {
                 DeployAction::Deploy { mode }
             } else {
-                DeployAction::Conflict { reason: conflict_reason(state) }
+                DeployAction::Conflict {
+                    reason: conflict_reason(state),
+                }
             };
             results.push(ToolDeployPreview {
                 tool_id: target.tool_id.clone(),
@@ -265,7 +267,12 @@ pub fn deploy_to_tools(
         linker: ctx.linker.clone(),
         watcher: ctx.watcher.clone(),
     })?;
-    refresh_records(skill_id, &skill.content_hash, &report.results, ctx.index.as_ref())?;
+    refresh_records(
+        skill_id,
+        &skill.content_hash,
+        &report.results,
+        ctx.index.as_ref(),
+    )?;
     Ok(DeployOutcome::Applied(report))
 }
 
@@ -304,7 +311,10 @@ pub fn revoke(
             tools_cleared.push(result.tool_id.clone());
         }
     }
-    Ok(RevokeOutcome::Applied(RevokeReport { undeploy: report, tools_cleared }))
+    Ok(RevokeOutcome::Applied(RevokeReport {
+        undeploy: report,
+        tools_cleared,
+    }))
 }
 
 // ---------------------------------------------------------------------------
@@ -409,10 +419,7 @@ pub fn deploy_set_mode(
         .iter()
         .find(|r| r.skill_id == skill_id && r.tool_id == tool)
         .ok_or_else(|| {
-            AppError::not_found(format!(
-                "skill {} 在工具 {tool} 上没有部署记录",
-                skill.name
-            ))
+            AppError::not_found(format!("skill {} 在工具 {tool} 上没有部署记录", skill.name))
         })?;
     let state = classify_target(
         ctx.fs.as_ref(),
@@ -421,10 +428,9 @@ pub fn deploy_set_mode(
         &record.path,
     )?;
     match state {
-        TargetState::Absent
-        | TargetState::LinkToSource => {}
-        TargetState::RealDir if is_our_copy(ctx.fs.as_ref(), &skill.canonical_path, &record.path) => {
-        }
+        TargetState::Absent | TargetState::LinkToSource => {}
+        TargetState::RealDir
+            if is_our_copy(ctx.fs.as_ref(), &skill.canonical_path, &record.path) => {}
         _ => {
             return Err(AppError::target_conflict(
                 "目标现状不属于本 skill 的部署（可能是用户数据），拒绝切换模式",
@@ -445,7 +451,11 @@ pub fn deploy_set_mode(
         }));
     }
 
-    let target = DeployTarget { tool_id: tool, path: record.path.clone(), mode };
+    let target = DeployTarget {
+        tool_id: tool,
+        path: record.path.clone(),
+        mode,
+    };
     let report = deploy(DeployRequest {
         skill_id,
         source: skill.canonical_path.clone(),
@@ -457,7 +467,12 @@ pub fn deploy_set_mode(
         linker: ctx.linker.clone(),
         watcher: ctx.watcher.clone(),
     })?;
-    refresh_records(skill_id, &skill.content_hash, &report.results, ctx.index.as_ref())?;
+    refresh_records(
+        skill_id,
+        &skill.content_hash,
+        &report.results,
+        ctx.index.as_ref(),
+    )?;
     Ok(SetModeOutcome::Applied(report))
 }
 
@@ -478,15 +493,17 @@ fn records_of(index: &IndexView, skill_id: SkillId, tools: &[ToolId]) -> Vec<Tar
     index
         .records
         .iter()
-        .filter(|r| {
-            r.skill_id == skill_id && (tools.is_empty() || tools.contains(&r.tool_id))
-        })
+        .filter(|r| r.skill_id == skill_id && (tools.is_empty() || tools.contains(&r.tool_id)))
         .cloned()
         .collect()
 }
 
 fn policy_of(overwrite: bool) -> ReplacePolicy<'static> {
-    if overwrite { ReplacePolicy::UserConfirmed } else { ReplacePolicy::NoClobber }
+    if overwrite {
+        ReplacePolicy::UserConfirmed
+    } else {
+        ReplacePolicy::NoClobber
+    }
 }
 
 /// 部署成功后刷新索引 target 记录（copy 记 content_hash、symlink 记 None，
@@ -505,7 +522,11 @@ fn refresh_records(
             ToolDeployOutcome::Failed { .. } | ToolDeployOutcome::NeedsConfirmation { .. } => None,
         };
         let Some(mode) = mode else { continue };
-        let source_hash = if mode == SyncMode::Copy { content_hash.as_deref() } else { None };
+        let source_hash = if mode == SyncMode::Copy {
+            content_hash.as_deref()
+        } else {
+            None
+        };
         index.upsert_target(skill_id, &r.tool_id, &r.path, mode, source_hash)?;
     }
     Ok(())
@@ -524,7 +545,9 @@ fn revoke_action(
         TargetState::RealDir if is_our_copy(ctx.fs.as_ref(), source, &record.path) => {
             RevokeAction::Remove
         }
-        _ => RevokeAction::Conflict { reason: conflict_reason(state) },
+        _ => RevokeAction::Conflict {
+            reason: conflict_reason(state),
+        },
     })
 }
 
@@ -546,7 +569,10 @@ fn undeploy_targets(
         source: source.to_path_buf(),
         targets: records
             .iter()
-            .map(|r| UndeployTarget { tool_id: r.tool_id.clone(), path: r.path.clone() })
+            .map(|r| UndeployTarget {
+                tool_id: r.tool_id.clone(),
+                path: r.path.clone(),
+            })
             .collect(),
         trash_root: ctx.trash_root.clone(),
         fs: ctx.fs.clone(),

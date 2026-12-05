@@ -3,10 +3,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use skillbox_domain::SkillId;
 use skillbox_ports::{
     IndexStore, MemoryIndexStore, OriginInfo, ProdFileSystem, ProdHasher, ProdLinker,
 };
-use skillbox_domain::SkillId;
 
 use super::{
     doc_read, doc_write, rescan_after_doc_save, validate_meta, validate_text, DocIssue, SKILL_FILE,
@@ -23,7 +23,8 @@ fn make_skill(root: &Path, name: &str, contents: &str) -> PathBuf {
     dir
 }
 
-const VALID_DOC: &str = "---\nname: demo-skill\ndescription: a demo skill for testing docs\n---\n# Demo\n\nbody text\n";
+const VALID_DOC: &str =
+    "---\nname: demo-skill\ndescription: a demo skill for testing docs\n---\n# Demo\n\nbody text\n";
 
 fn rules(issues: &[DocIssue]) -> Vec<&str> {
     issues.iter().map(|i| i.rule.as_str()).collect()
@@ -61,7 +62,10 @@ fn validate_meta_collects_all_errors() {
     let dir = make_skill(root.path(), "bad-skill", "no frontmatter at all");
     let report = validate_meta(&ProdFileSystem, &dir, None).unwrap();
     assert!(!report.is_valid());
-    assert_eq!(rules(&report.errors), ["missing_name", "missing_description"]);
+    assert_eq!(
+        rules(&report.errors),
+        ["missing_name", "missing_description"]
+    );
     // 无 frontmatter：锚点第 1 行。
     assert!(report.errors.iter().all(|e| e.line == 1));
 }
@@ -91,16 +95,31 @@ fn validate_meta_warns_length_fence_and_missing_files_with_lines() {
     assert!(report.is_valid(), "告警不阻断");
     assert!(rules(&report.warnings).contains(&"short_description"));
     assert!(rules(&report.warnings).contains(&"unclosed_fence"));
-    assert!(rules(&report.warnings).contains(&"missing_file"), "guide.md 不存在应告警");
+    assert!(
+        rules(&report.warnings).contains(&"missing_file"),
+        "guide.md 不存在应告警"
+    );
     // 行号：description 第 3 行、缺失引用第 5 行、未闭合围栏起始第 6 行。
     let line_of = |rule: &str| {
-        report.warnings.iter().find(|w| w.rule == rule).unwrap().line
+        report
+            .warnings
+            .iter()
+            .find(|w| w.rule == rule)
+            .unwrap()
+            .line
     };
     assert_eq!(line_of("short_description"), 3);
     assert_eq!(line_of("missing_file"), 5);
     assert_eq!(line_of("unclosed_fence"), 6);
     // 外链与锚点不检查存在性。
-    assert_eq!(report.warnings.iter().filter(|w| w.rule == "missing_file").count(), 1);
+    assert_eq!(
+        report
+            .warnings
+            .iter()
+            .filter(|w| w.rule == "missing_file")
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -109,7 +128,11 @@ fn validate_text_flags_unclosed_fence_at_opening_line() {
     let dir = make_skill(root.path(), "demo-skill", VALID_DOC);
     let text = "---\nname: demo-skill\ndescription: a demo skill for testing docs\n---\ntext\n```js\ncode\nmore\n";
     let report = validate_text(&ProdFileSystem, &dir, text, None);
-    let fence = report.warnings.iter().find(|w| w.rule == "unclosed_fence").unwrap();
+    let fence = report
+        .warnings
+        .iter()
+        .find(|w| w.rule == "unclosed_fence")
+        .unwrap();
     assert_eq!(fence.line, 6, "未闭合围栏定位到起始行");
 }
 
@@ -119,7 +142,11 @@ fn validate_text_warns_name_mismatch() {
     let dir = make_skill(root.path(), "demo-skill", VALID_DOC);
     let report = validate_text(&ProdFileSystem, &dir, VALID_DOC, Some("other-name"));
     assert!(report.is_valid(), "不一致是告警不是错误");
-    let mismatch = report.warnings.iter().find(|w| w.rule == "name_mismatch").unwrap();
+    let mismatch = report
+        .warnings
+        .iter()
+        .find(|w| w.rule == "name_mismatch")
+        .unwrap();
     assert_eq!(mismatch.line, 2);
     // 一致时无告警。
     let ok = validate_text(&ProdFileSystem, &dir, VALID_DOC, Some("demo-skill"));
@@ -134,11 +161,19 @@ fn doc_write_rotates_single_backup() {
     let v2 = VALID_DOC.replace("body text", "body v2");
     doc_write(&ProdFileSystem, None, &dir, &v2, None, false).unwrap();
     let bak = dir.join(SKILL_BAK_FILE);
-    assert_eq!(std::fs::read_to_string(&bak).unwrap(), VALID_DOC, "首次写入备份旧文");
+    assert_eq!(
+        std::fs::read_to_string(&bak).unwrap(),
+        VALID_DOC,
+        "首次写入备份旧文"
+    );
 
     let v3 = VALID_DOC.replace("body text", "body v3");
     doc_write(&ProdFileSystem, None, &dir, &v3, None, false).unwrap();
-    assert_eq!(std::fs::read_to_string(&bak).unwrap(), v2, "keep 1：只保留上一版");
+    assert_eq!(
+        std::fs::read_to_string(&bak).unwrap(),
+        v2,
+        "keep 1：只保留上一版"
+    );
     assert_eq!(std::fs::read_to_string(dir.join(SKILL_FILE)).unwrap(), v3);
 }
 
@@ -152,7 +187,10 @@ fn doc_write_blocks_on_validation_errors() {
     assert!(err.message.contains("missing_name"));
     assert!(err.message.contains("第 1 行"), "拒绝信息带行号");
     // 盘上内容与备份均未变化。
-    assert_eq!(std::fs::read_to_string(dir.join(SKILL_FILE)).unwrap(), VALID_DOC);
+    assert_eq!(
+        std::fs::read_to_string(dir.join(SKILL_FILE)).unwrap(),
+        VALID_DOC
+    );
     assert!(!dir.join(SKILL_BAK_FILE).exists());
 }
 
@@ -165,10 +203,21 @@ fn doc_write_dry_run_zero_writes() {
     let v2 = VALID_DOC.replace("body text", "body v2");
     let outcome = doc_write(counting.as_ref(), None, &dir, &v2, None, true).unwrap();
     assert!(outcome.dry_run);
-    assert_eq!(outcome.backup, Some(dir.join(SKILL_BAK_FILE)), "dry_run 预告将备份");
-    assert_eq!(writes.load(std::sync::atomic::Ordering::Relaxed), 0, "dry_run 零写盘");
+    assert_eq!(
+        outcome.backup,
+        Some(dir.join(SKILL_BAK_FILE)),
+        "dry_run 预告将备份"
+    );
+    assert_eq!(
+        writes.load(std::sync::atomic::Ordering::Relaxed),
+        0,
+        "dry_run 零写盘"
+    );
     assert!(!outcome.index_refreshed);
-    assert_eq!(std::fs::read_to_string(dir.join(SKILL_FILE)).unwrap(), VALID_DOC);
+    assert_eq!(
+        std::fs::read_to_string(dir.join(SKILL_FILE)).unwrap(),
+        VALID_DOC
+    );
 }
 
 #[test]
@@ -201,7 +250,13 @@ fn rescan_after_doc_save_refreshes_description_and_hash_only() {
 
     let old_hash = hash_dir(&ProdFileSystem, &ProdLinker, &ProdHasher, &dir);
     let id = store
-        .insert_skill("demo-skill", "old description", &OriginInfo::local(), &dir, old_hash.as_deref())
+        .insert_skill(
+            "demo-skill",
+            "old description",
+            &OriginInfo::local(),
+            &dir,
+            old_hash.as_deref(),
+        )
         .unwrap();
 
     // 编辑保存：换 description 正文。

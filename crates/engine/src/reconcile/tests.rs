@@ -38,7 +38,13 @@ fn link_entry(tool: &str, path: &str, target: &str, broken: bool) -> DiskEntry {
     }
 }
 
-fn record(skill_id: i64, tool: &str, path: &str, mode: SyncMode, source_hash: Option<&str>) -> TargetRecord {
+fn record(
+    skill_id: i64,
+    tool: &str,
+    path: &str,
+    mode: SyncMode,
+    source_hash: Option<&str>,
+) -> TargetRecord {
     TargetRecord {
         skill_id: SkillId(skill_id),
         tool_id: ToolId(tool.into()),
@@ -77,7 +83,11 @@ fn kinds(discrepancies: &[crate::types::Discrepancy]) -> Vec<DiscrepancyKind> {
 fn unmanaged_real_dir_without_record_or_with_symlink_record() {
     // 无记录。
     let out = reconcile(
-        &view(vec![entry(TargetState::RealDir, "claude", "/a/.claude/skills/foo")]),
+        &view(vec![entry(
+            TargetState::RealDir,
+            "claude",
+            "/a/.claude/skills/foo",
+        )]),
         &index(vec![], vec![]),
     );
     assert_eq!(kinds(&out), vec![DiscrepancyKind::UnmanagedRealDir]);
@@ -88,9 +98,19 @@ fn unmanaged_real_dir_without_record_or_with_symlink_record() {
     // 记录为链接模式，磁盘却是真实目录 → 同样 UnmanagedRealDir
     //（DB 记录只代表历史意图，不改变"非我们部署的目录"判定）。
     let out = reconcile(
-        &view(vec![entry(TargetState::RealDir, "claude", "/a/.claude/skills/foo")]),
+        &view(vec![entry(
+            TargetState::RealDir,
+            "claude",
+            "/a/.claude/skills/foo",
+        )]),
         &index(
-            vec![record(1, "claude", "/a/.claude/skills/foo", SyncMode::Symlink, None)],
+            vec![record(
+                1,
+                "claude",
+                "/a/.claude/skills/foo",
+                SyncMode::Symlink,
+                None,
+            )],
             vec![],
         ),
     );
@@ -104,8 +124,15 @@ fn copy_drift_only_when_both_hashes_present_and_differ() {
         e.content_hash = hash.map(str::to_string);
         e
     };
-    let copy_record =
-        |source_hash: Option<&str>| record(1, "claude", "/a/.claude/skills/foo", SyncMode::Copy, source_hash);
+    let copy_record = |source_hash: Option<&str>| {
+        record(
+            1,
+            "claude",
+            "/a/.claude/skills/foo",
+            SyncMode::Copy,
+            source_hash,
+        )
+    };
 
     // 哈希不一致 → CopyDrift。
     let out = reconcile(
@@ -125,23 +152,37 @@ fn copy_drift_only_when_both_hashes_present_and_differ() {
     assert!(out.is_empty(), "哈希一致不应报漂移: {out:?}");
 
     // 任一侧哈希缺失 → 不比对（保守，不误报）。
-    let out = reconcile(&view(vec![dir(None)]), &index(vec![copy_record(Some("x"))], vec![]));
+    let out = reconcile(
+        &view(vec![dir(None)]),
+        &index(vec![copy_record(Some("x"))], vec![]),
+    );
     assert!(out.is_empty(), "缺磁盘哈希不应报漂移");
-    let out = reconcile(&view(vec![dir(Some("x"))]), &index(vec![copy_record(None)], vec![]));
+    let out = reconcile(
+        &view(vec![dir(Some("x"))]),
+        &index(vec![copy_record(None)], vec![]),
+    );
     assert!(out.is_empty(), "缺记录哈希不应报漂移");
 }
 
 #[test]
 fn broken_link_suggests_rebuild_when_target_matches_index_skill() {
     let skill = skill(3, "foo", "/home/u/.skillbox/skills/foo");
-    let e = link_entry("claude", "/a/.claude/skills/foo", "/home/u/.skillbox/skills/foo", true);
+    let e = link_entry(
+        "claude",
+        "/a/.claude/skills/foo",
+        "/home/u/.skillbox/skills/foo",
+        true,
+    );
 
     let out = reconcile(&view(vec![e]), &index(vec![], vec![skill]));
     assert_eq!(kinds(&out), vec![DiscrepancyKind::BrokenLink]);
     assert_eq!(out[0].severity, Severity::Warning);
     assert_eq!(out[0].suggested_fix, SuggestedFix::RebuildLink);
     assert_eq!(out[0].skill_id, Some(SkillId(3)));
-    assert_eq!(out[0].related, vec![PathBuf::from("/home/u/.skillbox/skills/foo")]);
+    assert_eq!(
+        out[0].related,
+        vec![PathBuf::from("/home/u/.skillbox/skills/foo")]
+    );
 }
 
 #[test]
@@ -183,10 +224,19 @@ fn foreign_link_is_info_level_hint() {
 
 #[test]
 fn missing_target_when_record_path_not_on_disk() {
-    let out = reconcile(&view(vec![]), &index(
-        vec![record(9, "codex", "/a/.codex/skills/foo", SyncMode::Symlink, None)],
-        vec![],
-    ));
+    let out = reconcile(
+        &view(vec![]),
+        &index(
+            vec![record(
+                9,
+                "codex",
+                "/a/.codex/skills/foo",
+                SyncMode::Symlink,
+                None,
+            )],
+            vec![],
+        ),
+    );
     assert_eq!(kinds(&out), vec![DiscrepancyKind::MissingTarget]);
     assert_eq!(out[0].severity, Severity::Warning);
     assert_eq!(out[0].suggested_fix, SuggestedFix::Redeploy);
@@ -199,7 +249,16 @@ fn missing_target_when_disk_holds_real_file_where_record_deployed() {
     let e = entry(TargetState::RealFile, "claude", "/a/.claude/skills/foo");
     let out = reconcile(
         &view(vec![e]),
-        &index(vec![record(2, "claude", "/a/.claude/skills/foo", SyncMode::Symlink, None)], vec![]),
+        &index(
+            vec![record(
+                2,
+                "claude",
+                "/a/.claude/skills/foo",
+                SyncMode::Symlink,
+                None,
+            )],
+            vec![],
+        ),
     );
     assert_eq!(kinds(&out), vec![DiscrepancyKind::MissingTarget]);
 }
@@ -209,18 +268,35 @@ fn absent_entry_with_record_is_missing_target() {
     let e = entry(TargetState::Absent, "claude", "/a/.claude/skills/foo");
     let out = reconcile(
         &view(vec![e]),
-        &index(vec![record(4, "claude", "/a/.claude/skills/foo", SyncMode::Copy, None)], vec![]),
+        &index(
+            vec![record(
+                4,
+                "claude",
+                "/a/.claude/skills/foo",
+                SyncMode::Copy,
+                None,
+            )],
+            vec![],
+        ),
     );
     assert_eq!(kinds(&out), vec![DiscrepancyKind::MissingTarget]);
 }
 
 #[test]
 fn unrecorded_deployment_for_unindexed_link_to_source() {
-    let mut e = link_entry("claude", "/a/.claude/skills/foo", "/home/u/.skillbox/skills/foo", false);
+    let mut e = link_entry(
+        "claude",
+        "/a/.claude/skills/foo",
+        "/home/u/.skillbox/skills/foo",
+        false,
+    );
     e.state = TargetState::LinkToSource;
     e.source_skill_id = Some(SkillId(5));
 
-    let out = reconcile(&view(vec![e.clone()]), &index(vec![], vec![skill(5, "foo", "/x")]));
+    let out = reconcile(
+        &view(vec![e.clone()]),
+        &index(vec![], vec![skill(5, "foo", "/x")]),
+    );
     assert_eq!(kinds(&out), vec![DiscrepancyKind::UnrecordedDeployment]);
     assert_eq!(out[0].severity, Severity::Info);
     assert_eq!(out[0].suggested_fix, SuggestedFix::RegisterRecord);
@@ -229,7 +305,16 @@ fn unrecorded_deployment_for_unindexed_link_to_source() {
     // 有记录 → 健康态，无差异。
     let out = reconcile(
         &view(vec![e]),
-        &index(vec![record(5, "claude", "/a/.claude/skills/foo", SyncMode::Symlink, None)], vec![]),
+        &index(
+            vec![record(
+                5,
+                "claude",
+                "/a/.claude/skills/foo",
+                SyncMode::Symlink,
+                None,
+            )],
+            vec![],
+        ),
     );
     assert!(out.is_empty(), "链接 + 记录齐备应为健康态: {out:?}");
 }
@@ -279,7 +364,13 @@ fn duplicate_name_not_flagged_when_same_identity() {
     b.content_hash = Some("same".into());
     let out = reconcile(&view(vec![a, b]), &index(vec![], vec![]));
     assert!(out.iter().all(|d| d.kind != DiscrepancyKind::DuplicateName));
-    assert_eq!(kinds(&out), vec![DiscrepancyKind::UnmanagedRealDir, DiscrepancyKind::UnmanagedRealDir]);
+    assert_eq!(
+        kinds(&out),
+        vec![
+            DiscrepancyKind::UnmanagedRealDir,
+            DiscrepancyKind::UnmanagedRealDir
+        ]
+    );
 
     // 同一 skill 以链接 + copy 双模式部署 → 同一身份，健康态不报重名。
     let mut link = link_entry("claude", "/a/.claude/skills/foo", "/central/foo", false);
@@ -291,8 +382,20 @@ fn duplicate_name_not_flagged_when_same_identity() {
         &view(vec![link, copy]),
         &index(
             vec![
-                record(1, "claude", "/a/.claude/skills/foo", SyncMode::Symlink, None),
-                record(1, "codex", "/a/.codex/skills/foo", SyncMode::Copy, Some("hash-1")),
+                record(
+                    1,
+                    "claude",
+                    "/a/.claude/skills/foo",
+                    SyncMode::Symlink,
+                    None,
+                ),
+                record(
+                    1,
+                    "codex",
+                    "/a/.codex/skills/foo",
+                    SyncMode::Copy,
+                    Some("hash-1"),
+                ),
             ],
             vec![skill(1, "foo", "/central/foo")],
         ),
@@ -306,7 +409,12 @@ fn duplicate_name_not_flagged_when_same_identity() {
 
 #[test]
 fn healthy_state_yields_no_discrepancies() {
-    let mut link = link_entry("claude", "/a/.claude/skills/foo", "/home/u/.skillbox/skills/foo", false);
+    let mut link = link_entry(
+        "claude",
+        "/a/.claude/skills/foo",
+        "/home/u/.skillbox/skills/foo",
+        false,
+    );
     link.state = TargetState::LinkToSource;
     link.source_skill_id = Some(SkillId(1));
     let mut copy = entry(TargetState::RealDir, "codex", "/a/.codex/skills/foo");
@@ -316,8 +424,20 @@ fn healthy_state_yields_no_discrepancies() {
         &view(vec![link, copy]),
         &index(
             vec![
-                record(1, "claude", "/a/.claude/skills/foo", SyncMode::Symlink, None),
-                record(1, "codex", "/a/.codex/skills/foo", SyncMode::Copy, Some("hash-1")),
+                record(
+                    1,
+                    "claude",
+                    "/a/.claude/skills/foo",
+                    SyncMode::Symlink,
+                    None,
+                ),
+                record(
+                    1,
+                    "codex",
+                    "/a/.codex/skills/foo",
+                    SyncMode::Copy,
+                    Some("hash-1"),
+                ),
             ],
             vec![skill(1, "foo", "/home/u/.skillbox/skills/foo")],
         ),
@@ -356,7 +476,10 @@ fn affected_paths_includes_related() {
     let mut b = entry(TargetState::RealDir, "codex", "/a/.codex/skills/foo");
     b.content_hash = Some("h".into());
     let out = reconcile(&view(vec![a, b]), &index(vec![], vec![]));
-    let dup = out.iter().find(|d| d.kind == DiscrepancyKind::DuplicateName).unwrap();
+    let dup = out
+        .iter()
+        .find(|d| d.kind == DiscrepancyKind::DuplicateName)
+        .unwrap();
     assert_eq!(
         dup.affected_paths(),
         vec![

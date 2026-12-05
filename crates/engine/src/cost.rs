@@ -66,7 +66,10 @@ pub fn context_cost(
         });
         conflicts.extend(conflicts_for_tool(tool, &by_id, &tokens));
     }
-    CostReport { per_tool, conflicts }
+    CostReport {
+        per_tool,
+        conflicts,
+    }
 }
 
 /// 单个工具内的冲突组：两两 Jaccard 建边后取连通分量（≥2 成员）。
@@ -120,7 +123,10 @@ fn conflicts_for_tool(
             .iter()
             .map(|&i| ConflictMember {
                 skill_id: tokens[i].0,
-                name: by_id.get(&tokens[i].0).map(|s| s.name.clone()).unwrap_or_default(),
+                name: by_id
+                    .get(&tokens[i].0)
+                    .map(|s| s.name.clone())
+                    .unwrap_or_default(),
                 tool_id: tool.clone(),
             })
             .collect();
@@ -133,7 +139,11 @@ fn conflicts_for_tool(
                 max_jac.get(&key).copied().unwrap_or(0.0)
             })
             .fold(0.0f64, f64::max);
-        groups.push(ConflictGroup { members, keywords: keywords_of(&component, tokens), similarity });
+        groups.push(ConflictGroup {
+            members,
+            keywords: keywords_of(&component, tokens),
+            similarity,
+        });
     }
     groups
 }
@@ -142,7 +152,9 @@ fn conflicts_for_tool(
 /// 高频词（按出现次数降序、字典序稳定排序），截断到 [`MAX_KEYWORDS`]。
 fn keywords_of(component: &[usize], tokens: &[(SkillId, BTreeSet<String>)]) -> Vec<String> {
     let mut sets = component.iter().map(|&i| &tokens[i].1);
-    let Some(first) = sets.next() else { return Vec::new() };
+    let Some(first) = sets.next() else {
+        return Vec::new();
+    };
     let mut inter: BTreeSet<String> = first.clone();
     for set in sets {
         inter = inter.intersection(set).cloned().collect();
@@ -158,7 +170,11 @@ fn keywords_of(component: &[usize], tokens: &[(SkillId, BTreeSet<String>)]) -> V
     }
     let mut shared: Vec<(String, usize)> = freq.into_iter().filter(|(_, c)| *c >= 2).collect();
     shared.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    shared.into_iter().take(MAX_KEYWORDS).map(|(t, _)| t).collect()
+    shared
+        .into_iter()
+        .take(MAX_KEYWORDS)
+        .map(|(t, _)| t)
+        .collect()
 }
 
 /// 分词：小写 ASCII 字母数字连续段（≥2 字符）+ 中文逐字。
@@ -199,7 +215,11 @@ mod tests {
     use super::*;
 
     fn skill(id: i64, name: &str, description: &str) -> CostSkill {
-        CostSkill { id: SkillId(id), name: name.to_string(), description: description.to_string() }
+        CostSkill {
+            id: SkillId(id),
+            name: name.to_string(),
+            description: description.to_string(),
+        }
     }
 
     #[test]
@@ -208,7 +228,11 @@ mod tests {
         let a = skill(1, "a", &"x".repeat(100));
         let b = skill(2, "b", &"y".repeat(240));
         let tool = ToolId("claude_code".into());
-        let report = context_cost(&[a, b], &[(SkillId(1), tool.clone()), (SkillId(2), tool.clone())], std::slice::from_ref(&tool));
+        let report = context_cost(
+            &[a, b],
+            &[(SkillId(1), tool.clone()), (SkillId(2), tool.clone())],
+            std::slice::from_ref(&tool),
+        );
         assert_eq!(report.per_tool.len(), 1);
         let cost = &report.per_tool[0];
         assert_eq!(cost.tool_id, tool);
@@ -237,16 +261,32 @@ mod tests {
     fn duplicate_targets_counted_once() {
         let a = skill(1, "a", "helper");
         let tool = ToolId("t".into());
-        let report = context_cost(&[a], &[(SkillId(1), tool.clone()), (SkillId(1), tool.clone())], &[tool]);
+        let report = context_cost(
+            &[a],
+            &[(SkillId(1), tool.clone()), (SkillId(1), tool.clone())],
+            &[tool],
+        );
         assert_eq!(report.per_tool[0].skill_count, 1);
     }
 
     #[test]
     fn conflicting_descriptions_grouped_with_keywords() {
         // 三个 description 高度重叠 → 单组；关键词为全员交集。
-        let a = skill(1, "code-review", "Review python code, run unit tests and fix bugs");
-        let b = skill(2, "test-runner", "Run unit tests for python code and review the diff");
-        let c = skill(3, "py-helper", "Python helper to run unit tests and review code quality");
+        let a = skill(
+            1,
+            "code-review",
+            "Review python code, run unit tests and fix bugs",
+        );
+        let b = skill(
+            2,
+            "test-runner",
+            "Run unit tests for python code and review the diff",
+        );
+        let c = skill(
+            3,
+            "py-helper",
+            "Python helper to run unit tests and review code quality",
+        );
         let tool = ToolId("t".into());
         let report = context_cost(
             &[a, b, c],
@@ -269,7 +309,11 @@ mod tests {
     #[test]
     fn disjoint_descriptions_do_not_conflict() {
         let a = skill(1, "chef", "Cook italian pasta recipes with tomato sauce");
-        let b = skill(2, "pilot", "Fly airplane checklist aviation weather procedures");
+        let b = skill(
+            2,
+            "pilot",
+            "Fly airplane checklist aviation weather procedures",
+        );
         let tool = ToolId("t".into());
         let report = context_cost(
             &[a, b],
@@ -333,7 +377,13 @@ mod tests {
             &[t1, t2],
         );
         assert_eq!(report.conflicts.len(), 2);
-        assert!(report.conflicts[0].members.iter().all(|m| m.tool_id.0 == "t1"));
-        assert!(report.conflicts[1].members.iter().all(|m| m.tool_id.0 == "t2"));
+        assert!(report.conflicts[0]
+            .members
+            .iter()
+            .all(|m| m.tool_id.0 == "t1"));
+        assert!(report.conflicts[1]
+            .members
+            .iter()
+            .all(|m| m.tool_id.0 == "t2"));
     }
 }

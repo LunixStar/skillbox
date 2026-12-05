@@ -56,7 +56,13 @@ impl UpdateTestEnv {
         let skill_id = self
             .ctx
             .index
-            .insert_skill(name, description, &origin, &canonical, content_hash.as_deref())
+            .insert_skill(
+                name,
+                description,
+                &origin,
+                &canonical,
+                content_hash.as_deref(),
+            )
             .unwrap();
         UpdateTarget {
             skill_id,
@@ -78,10 +84,18 @@ struct FakeGit {
 
 impl FakeGit {
     fn unavailable() -> Self {
-        FakeGit { repo: None, revision: String::new(), diff: String::new() }
+        FakeGit {
+            repo: None,
+            revision: String::new(),
+            diff: String::new(),
+        }
     }
     fn from_dir(repo: PathBuf, revision: &str) -> Self {
-        FakeGit { repo: Some(repo), revision: revision.to_string(), diff: "1 file changed".into() }
+        FakeGit {
+            repo: Some(repo),
+            revision: revision.to_string(),
+            diff: "1 file changed".into(),
+        }
     }
 }
 
@@ -108,7 +122,11 @@ impl GitClient for FakeGit {
 }
 
 fn skill_row(store: &MemoryIndexStore, id: SkillId) -> skillbox_ports::StoredSkill {
-    store.skills().into_iter().find(|s| s.id == id).expect("skill 行必须存在")
+    store
+        .skills()
+        .into_iter()
+        .find(|s| s.id == id)
+        .expect("skill 行必须存在")
 }
 
 // ---------------------------------------------------------------------------
@@ -135,6 +153,11 @@ fn git_check_up_to_date() {
     assert_eq!(outcome.status, UpdateStatus::UpToDate);
     assert_eq!(outcome.current_revision.as_deref(), Some("r1"));
     assert_eq!(outcome.new_revision.as_deref(), Some("r1"));
+    assert!(outcome
+        .upstream_skill_md
+        .as_deref()
+        .unwrap()
+        .contains("body"));
 }
 
 #[test]
@@ -150,6 +173,41 @@ fn git_check_update_available_with_diff() {
     assert_eq!(outcome.current_revision.as_deref(), Some("r1"));
     assert_eq!(outcome.new_revision.as_deref(), Some("r2"));
     assert_eq!(outcome.diff_summary.as_deref(), Some("1 file changed"));
+    assert!(outcome
+        .upstream_skill_md
+        .as_deref()
+        .unwrap()
+        .contains("body"));
+}
+
+#[test]
+fn git_check_upstream_skill_md_follows_subpath() {
+    let mut env = UpdateTestEnv::new();
+    // monorepo：子路径 skills/ 下的 SKILL.md 才是上游侧。
+    let repo = env.root.path().join("remote");
+    std::fs::create_dir_all(repo.join("skills")).unwrap();
+    std::fs::write(
+        repo.join("skills").join("SKILL.md"),
+        "---\nname: demo-skill\n---\nsub body",
+    )
+    .unwrap();
+    std::fs::write(repo.join("README.md"), "not a skill").unwrap();
+    let origin = OriginInfo::git(
+        "https://example.com/repo.git",
+        Some("skills".into()),
+        Some("r1".into()),
+    );
+    let target = env.make_skill("demo-skill", origin, "d");
+    env.ctx.git = Arc::new(FakeGit::from_dir(repo, "r1"));
+
+    let outcome = update_check(&target, &env.ctx).unwrap();
+    assert_eq!(outcome.status, UpdateStatus::UpToDate);
+    let upstream = outcome.upstream_skill_md.as_deref().unwrap();
+    assert!(
+        upstream.contains("sub body"),
+        "上游侧取 subpath 下的 SKILL.md"
+    );
+    assert!(!upstream.contains("not a skill"));
 }
 
 #[test]
@@ -171,26 +229,44 @@ fn git_apply_dry_run_zero_writes_then_apply_swaps_canonical() {
     // 预置"远端仓库"（新版内容）。
     let repo = env.root.path().join("remote");
     std::fs::create_dir_all(&repo).unwrap();
-    std::fs::write(repo.join("SKILL.md"), "---\nname: demo-skill\ndescription: d2\n---\nnew body")
-        .unwrap();
+    std::fs::write(
+        repo.join("SKILL.md"),
+        "---\nname: demo-skill\ndescription: d2\n---\nnew body",
+    )
+    .unwrap();
     let origin = OriginInfo::git("https://example.com/repo.git", None, Some("r1".into()));
     let target = env.make_skill("demo-skill", origin, "d");
     env.ctx.git = Arc::new(FakeGit::from_dir(repo, "r2"));
 
     // dry_run：预览通过，正本与索引原样。
     let preview = update_apply(&target, true, &env.ctx).unwrap();
-    assert!(matches!(preview, UpdateOutcome::Preview(ref r) if r.revision.as_deref() == Some("r2")));
+    assert!(
+        matches!(preview, UpdateOutcome::Preview(ref r) if r.revision.as_deref() == Some("r2"))
+    );
     assert!(target.canonical_path.join("SKILL.md").is_file());
-    assert!(std::fs::read_to_string(target.canonical_path.join("SKILL.md")).unwrap().contains("old body"));
-    assert_eq!(skill_row(&env.store, target.skill_id).origin.revision.as_deref(), Some("r1"));
+    assert!(
+        std::fs::read_to_string(target.canonical_path.join("SKILL.md"))
+            .unwrap()
+            .contains("old body")
+    );
+    assert_eq!(
+        skill_row(&env.store, target.skill_id)
+            .origin
+            .revision
+            .as_deref(),
+        Some("r1")
+    );
 
     // 实跑：正本换新、旧版入 trash、索引刷新。
     let applied = update_apply(&target, false, &env.ctx).unwrap();
-    assert!(matches!(applied, UpdateOutcome::Applied(ref r) if r.revision.as_deref() == Some("r2")));
+    assert!(
+        matches!(applied, UpdateOutcome::Applied(ref r) if r.revision.as_deref() == Some("r2"))
+    );
     let body = std::fs::read_to_string(target.canonical_path.join("SKILL.md")).unwrap();
     assert!(body.contains("new body"), "正本必须是远端新内容");
     assert!(
-        env.ctx.trash_root
+        env.ctx
+            .trash_root
             .join(crate::test_env::NOW_MS.to_string())
             .join("demo-skill")
             .join("SKILL.md")
@@ -214,7 +290,11 @@ fn git_apply_up_to_date_no_writes() {
 
     let outcome = update_apply(&target, false, &env.ctx).unwrap();
     assert_eq!(outcome, UpdateOutcome::UpToDate);
-    assert!(std::fs::read_to_string(target.canonical_path.join("SKILL.md")).unwrap().contains("old body"));
+    assert!(
+        std::fs::read_to_string(target.canonical_path.join("SKILL.md"))
+            .unwrap()
+            .contains("old body")
+    );
 }
 
 #[test]
@@ -232,14 +312,22 @@ fn git_apply_subpath_missing_rejected() {
     let mut env = UpdateTestEnv::new();
     let repo = env.root.path().join("remote");
     std::fs::create_dir_all(&repo).unwrap();
-    let origin =
-        OriginInfo::git("https://example.com/repo.git", Some("no-such-dir".into()), Some("r1".into()));
+    let origin = OriginInfo::git(
+        "https://example.com/repo.git",
+        Some("no-such-dir".into()),
+        Some("r1".into()),
+    );
     let target = env.make_skill("demo-skill", origin, "d");
     env.ctx.git = Arc::new(FakeGit::from_dir(repo, "r2"));
 
     let err = update_apply(&target, false, &env.ctx).unwrap_err();
     assert_eq!(err.kind, skillbox_domain::ErrorKind::InvalidInput);
-    assert!(std::fs::read_to_string(target.canonical_path.join("SKILL.md")).unwrap().contains("old body"), "正本不得被破坏");
+    assert!(
+        std::fs::read_to_string(target.canonical_path.join("SKILL.md"))
+            .unwrap()
+            .contains("old body"),
+        "正本不得被破坏"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -254,7 +342,10 @@ fn local_reimport_refreshes_metadata_when_drifted() {
     // 索引与正本一致 → UpToDate。
     let outcome = update_check(&target, &env.ctx).unwrap();
     assert_eq!(outcome.status, UpdateStatus::UpToDate);
-    assert_eq!(update_apply(&target, false, &env.ctx).unwrap(), UpdateOutcome::UpToDate);
+    assert_eq!(
+        update_apply(&target, false, &env.ctx).unwrap(),
+        UpdateOutcome::UpToDate
+    );
 
     // 正本被外部改动（description 变化）→ 可重新导入。
     std::fs::write(
@@ -264,6 +355,7 @@ fn local_reimport_refreshes_metadata_when_drifted() {
     .unwrap();
     let outcome = update_check(&target, &env.ctx).unwrap();
     assert_eq!(outcome.status, UpdateStatus::UpdateAvailable);
+    assert!(outcome.upstream_skill_md.is_none(), "本地来源无上游侧");
 
     let preview = update_apply(&target, true, &env.ctx).unwrap();
     assert!(matches!(preview, UpdateOutcome::Preview(_)));
@@ -272,9 +364,17 @@ fn local_reimport_refreshes_metadata_when_drifted() {
     assert!(matches!(applied, UpdateOutcome::Applied(_)));
     let row = skill_row(&env.store, target.skill_id);
     assert_eq!(row.description, "d2");
-    let fresh_hash = hash_dir(env.ctx.fs.as_ref(), env.ctx.linker.as_ref(), env.ctx.hasher.as_ref(), &target.canonical_path);
+    let fresh_hash = hash_dir(
+        env.ctx.fs.as_ref(),
+        env.ctx.linker.as_ref(),
+        env.ctx.hasher.as_ref(),
+        &target.canonical_path,
+    );
     assert_eq!(row.content_hash, fresh_hash, "内容哈希必须刷新为现场值");
-    assert_ne!(row.content_hash, target.content_hash, "与入库时旧哈希必须不同");
+    assert_ne!(
+        row.content_hash, target.content_hash,
+        "与入库时旧哈希必须不同"
+    );
 }
 
 #[test]
@@ -301,6 +401,7 @@ fn archive_unsupported_in_check_and_apply() {
     let check = update_check(&target, &env.ctx).unwrap();
     assert_eq!(check.status, UpdateStatus::Unsupported);
     assert!(check.note.unwrap().contains("压缩包"));
+    assert!(check.upstream_skill_md.is_none());
     assert!(matches!(
         update_apply(&target, false, &env.ctx).unwrap(),
         UpdateOutcome::Unsupported { .. }

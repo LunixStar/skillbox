@@ -60,9 +60,15 @@ fn resolves_to_source(
     source: &Path,
     link: &Path,
 ) -> bool {
-    let Ok(raw_target) = linker.read_link(link) else { return false };
-    let Ok(source_canon) = fs.canonicalize(source) else { return false };
-    let Ok(target_canon) = fs.canonicalize(&raw_target) else { return false };
+    let Ok(raw_target) = linker.read_link(link) else {
+        return false;
+    };
+    let Ok(source_canon) = fs.canonicalize(source) else {
+        return false;
+    };
+    let Ok(target_canon) = fs.canonicalize(&raw_target) else {
+        return false;
+    };
     source_canon == target_canon
 }
 
@@ -72,7 +78,11 @@ fn resolves_to_source(
 /// 判定只认磁盘标记（K4：DB 只是上次意图，本层也不读 DB）。
 /// 无标记 / 解析失败 / 源不一致一律视为用户目录。
 pub(crate) fn is_our_copy(fs: &dyn FileSystem, source: &Path, path: &Path) -> bool {
-    let Ok(raw) = fs.read_to_string(&path.join(SOURCE_MARKER_FILE)) else { return false };
-    let Ok(marker) = serde_json::from_str::<SourceMarker>(&raw) else { return false };
+    let Ok(raw) = fs.read_to_string(&path.join(SOURCE_MARKER_FILE)) else {
+        return false;
+    };
+    let Ok(marker) = serde_json::from_str::<SourceMarker>(&raw) else {
+        return false;
+    };
     marker.source == source
 }

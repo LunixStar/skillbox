@@ -1,5 +1,99 @@
 # SkillBox 开发进度
 
+## v1.4（2026-11-21）：易用性五件套 — REVIEW C.2 P1 全量销账
+
+状态：完成（REVIEW.md C.2 五项 #6–#10 全部 ✅，详见 REVIEW.md「v1.4 P1 落实记录」）
+
+做了：
+- **预设（#6，store 表 7/7 封顶）**：`store/index.rs` 新增 `presets` 表（name 主键 / skill_ids JSON / created_at）+ `PresetRow`、`normalize_preset_name`（trim / 非空 / ≤64）、`list_presets`（名称序）、`upsert_preset`（成员存在性预检 NotFound、去重保序、`ON CONFLICT` 更新后回读保 created_at）、`delete_preset`；`delete_skill` 级联 `cleanup_presets_on_delete`（从各预设移除该 id、清空即删预设、坏 JSON 行跳过）。`store/migrate.rs` 新增 MIGRATE_V1_TO_V2 + 注册表追加；store 测试 16 → 20。
+- **上游 diff 视图（#7）**：`engine/update.rs` `UpdateCheckOutcome` 新增 `upstreamSkillMd`（check_git_head 经 clone+subpath 读 SKILL.md 前 256 KiB，`read_head` 失败仅置 None；archive/local/git 不可用分支为 None）。前端新组件 `components/DiffModal.tsx`：只读双栏（本地正本 vs 上游）+ LCS 行对齐（≤1200 行，超限降级原始双栏），`.sb-diff-del/.sb-diff-add` 令牌化底色；详情页更新区「查看差异」按钮挂载。engine 测试 160 → 163。
+- **批量部署（#8）**：新组件 `BatchBar.tsx`（选择模式底部操作条：部署到… 工具弹层 / 存为预设 / 退出）+ `hooks/useBatchSelect.ts`（状态与动作：批量部署 = 逐 skill 循环既有 `deploy_apply`，命令面零新增，失败不中断逐项统计 toast）；LibraryPage 卡片/行选择模式（勾选框 + outline 高亮，动作区收敛为已部署摘要）；**批量撤销不做**（安全纪律）。
+- **深色主题（#9）**：新 `src/theme.tsx`（ThemeProvider，settings 表 `theme` 键 → `<html data-theme>`，与 i18n 同款持久化）；`index.css` `:root[data-theme="dark"]` 令牌覆盖（color-scheme / 页面 / 表面 / 线 / 墨色 / 阴影全套）；SettingsPage「外观」浅/深切换（pills）。
+- **安装来源简写（#10）**：`engine/install.rs` `normalize_git_url`——`owner/repo` → `https://github.com/…`；skills.sh（https / www / 裸域）→ 前两段路径补全；完整 URL / SSH / git@ 直通；空串 InvalidInput；install_git 入口统一走它（origin 记录归一化后 URL）。前端 CommandPalette 新增 `act:install-git` 命令 + Git 安装 Modal（URL + 子路径）。
+- **IPC +2（36/36 封顶）**：`ipc/src/presets.rs`（新）——`presets_list`、`presets_mut(action: upsert|delete, name, skill_ids?, dry_run)` 统一返回操作后全量列表（前端免二次拉取）；写路径 log_event preset_set / preset_delete；lib.rs manifest 36 + 注册。
+- **前端 API**：`ipc.ts` 新 `PresetRow` / `PresetAction` / `upstreamSkillMd` / `libraryInstallGit` / `presetsList` / `presetsMut`；`queries.ts` 新 queryKeys.presets、`useInstallGit` / `usePresets` / `usePresetMut`。
+- **i18n**：zh/en 同步 +35 键（library.batch*/preset*、detail.viewDiff/diff*、palette.installGit*、settings.theme*）。
+- **守界**：LibraryPage 620 → 568 行（批量逻辑外提 hook，600 上限内）；SkillDetailPage 547 行；ipc 36/36、store 表 7/7 均封顶不再扩。
+
+自检输出（真实结果）：
+1. `cargo clippy --workspace --all-targets` → 零警告。
+2. `cargo test --workspace` → 227 passed / 0 failed（engine 163、store 20 含迁移，其余各 crate 全绿）。
+3. 前端 `npm run build`（tsc --noEmit + vite build）→ 通过，2079 modules，单 chunk index-*.js 1.08MB。
+4. i18n 校验：used=314 defined=383，missing: none。
+5. `tauri build` → 成功，`target/release/skillbox-app.exe`。
+
+遗留风险：
+- 批量部署为前端逐项循环：单条失败不回滚已成功项（与单条部署语义一致，逐项 toast 汇总）；>100 项批量时无进度指示（v1 规模内可接受）。
+- DiffModal LCS 为 O(n·m)（≤1200² 上限约 5.8MB 临时数组，仅打开弹窗时计算一次）；超大 SKILL.md（>1200 行）降级无对齐标色。
+- 预设成员存 JSON 数组：上限未单独设卡（受 skill 库规模自然约束）；删 skill 级联清理在同一事务内保证一致。
+
+## v1.3（2026-11-20）：补全欠账 — 零记忆复审 C.1 P0 全量销账
+
+状态：完成（REVIEW.md C.1 五项 + C.4 约束修订 + N1 插件位点全部 ✅，详见 REVIEW.md「v1.3 P0 落实记录」）
+
+做了：
+- **TASKBOOK §15 修订记录（append-only）**：IPC 上限 32 → 36（v1.3 起；实际新增 2 命令，现用 34/36）；`system_logs_export` 落盘位置偏离 §9.4「用户选择位置」的备案（固定 `~/.skillbox/logs/skillbox-log-<ts>.zip` + 返回路径 + `system_open_path("logs")` 打开目录，不引入 tauri-plugin-dialog）。
+- **N1 §2.4 插件位点**：新增 `crates/engine/src/plugins.rs`——`SkillSourceProvider` / `WorkspaceProvider` 两个 trait（Send+Sync）+ `RemoteSkill`（camelCase serde）+ `PluginRegistry`（register_source / register_workspace / fetch_all 错误隔离 / all_roots），engine lib 注册导出，2 测试。
+- **store 标签 / 审计 API**（`store/src/index.rs`）：`SkillTagRow` / `AuditRow` 结构体；`list_all_tags`、`normalize_tags`（trim / 拒空 / ≤32 字符 / 保序去重 / ≤16 个，`TAG_MAX_LEN` / `TAG_MAX_COUNT` 常量）、`set_skill_tags`（单事务整组替换，skill 不存在 NotFound）、`audit_log_append` / `audit_log_recent(limit)`（id 倒序），4 新测试（store 累计 16）。
+- **engine logs_export（K1 真实现）**：workspace 引入 `zip 2`（default-features=false + deflate）。`engine/src/system.rs` 新增 `AuditEntry` / `LogsExportOutcome` 与 `logs_export(fs, logs_dir, audit_rows, dest)`：递归收集文本日志（跳 `*.zip` / 符号链接 / 不可读文件）→ 内存组装 zip（`audit-log.json` + `logs/<rel>`）→ 经 fs port 落盘（所有 IO 走 ports）；2 测试（ZipArchive 回读校验 / logs_dir 缺失仅含审计）。engine 累计 159 测试。
+- **审计埋点（AppState::log_event）**：`audit_log_append` best-effort（永不阻断主操作）。12 处调用点：install_local / install_git / remove（删前取 name，索引行删后即消失）/ deploy_apply / deploy_revoke / deploy_set_mode / doctor_fix / updates_apply / tags_set / cache_clear / trash_restore / logs_export。
+- **安全结果持久化（K5）**：`SECURITY_CACHE_FILE = "security-reports.json"` 存于 **skillbox.db 同级**（不放 cache/——cache 一键可清而报告不可再生）；`AppState` 新增 `security_file` 字段，init 时 `load_security_cache()`（缺失 / 损坏静默降级），`put_security_report` 改写穿（best-effort）。
+- **IPC +2（34/36）**：`library_tags_list`（→ list_all_tags）、`library_tags_set`（dry_run 走 normalize 预览，否则 set_skill_tags + log_event；skill 不存在 NotFound）；`system_logs_export` 真实现（audit_log_recent(500) → AuditEntry → clock.now_ms() 定文件名 → log_event → 返回路径）。ipc/src/lib.rs manifest 34 命令 + 注册更新。
+- **前端（K1/K2/K3/K4/K6 全接通）**：
+  - `api/ipc.ts`：新类型 `TagRow` / `CacheEntry` / `CacheClearReport` / `TrashEntry` / `TrashRestoreOutcome` + 封装 `systemLogsExport` / `systemCacheInspect` / `systemCacheClear` / `systemTrashList` / `systemTrashRestore` / `libraryTagsList` / `libraryTagsSet`。
+  - `api/queries.ts`：queryKeys +tags/trash/cache；hooks `useTags` / `useSetTags` / `useTrashList` / `useTrashRestore` / `useCacheInspect` / `useCacheClear` / `useLogsExport`（真实执行后定向失效）。
+  - `components/MaintenanceKit.tsx`（新，工具箱「维护」三栏）：回收站列表 + 逐条恢复；缓存条目（递归字节）+ 逐项/全部清除——一律先 dry_run 预览 Modal（删除项数 + 释放字节）再确认；日志导出按钮 + 结果路径 + 打开日志目录。
+  - `components/TagEditor.tsx`（新，详情页右列）：chips 查看 / 编辑（点击移除、回车添加），本地预校验（≤32 字符 / 重复 / ≤16 个）+ 保存整组替换（后端权威校验，错误 toast）。
+  - `ScanModals.tsx` `TagFilterModal`：诚实空态 → 真实数据（useTags 去重 chips 多选，AND 过滤实时生效，清除筛选）。
+  - `pages/LibraryPage.tsx`：重扫流程拆至 `hooks/useRescan.ts`（守 600 行上限，两处共用同一 react-query 缓存零额外 IPC）；卡片标签展示（≤3 + n）；标签多选过滤接入 filtered memo；顶栏标签按钮带选中计数。
+  - `pages/SkillDetailPage.tsx`：右列挂 `TagEditor`。
+  - `pages/ToolboxPage.tsx`：占位 EmptyState → `MaintenanceKit`。
+  - `shell/MainShell.tsx`（K6）：`DesignSystemPage` / `IPCTester` 改 `React.lazy` + `IS_DEV ? lazy(import) : null` 模块顶三元守卫 + Suspense；release 构建经 Vite 静态替换 + 死代码消除，**bundle 单 chunk、dev 页源码零进入**（vite build 实测单 JS 产物）。
+  - i18n：zh/en 同步 +34 键（toolbox.maint*/trash*/cache*/logs*、detail.tags*、library.tagFilterClear；移除 toolbox.moreTitle/moreDesc 2 键）。
+- **附带**：`adapters/src/resolve.rs` 两处 clippy `needless_borrow` 清零（368/374 行）。
+
+自检输出（真实结果）：
+1. `cargo clippy --workspace --all-targets` → `Finished dev profile`，零警告（含新 zip 依赖）。
+2. `cargo test --workspace` → 219 passed / 0 failed（engine 159、store 16、domain 6、ports 5、其余 33）。
+3. 前端 `npm run build`（tsc --noEmit + vite build）→ 通过，2074 modules，**单 chunk index-*.js 1.06MB**（dev 页零进入确认）。
+4. i18n 校验：used=281 defined=348，missing: none。
+5. `tauri build` → 见「遗留风险」；exe 体积复测在打包段。
+
+遗留风险：
+- 审计日志写入为 best-effort（DB 忙 / 锁中毒时丢弃该条），审计完整性非强一致——治理定位下可接受。
+- security-reports.json 与 skillbox.db 同级但不在同一事务域：极端场景（崩溃在写穿中途）下次启动 JSON 解析失败静默降级为空缓存，重扫即恢复。
+- `library_tags_set` 整组替换非增量：并发编辑同 skill 标签以后写覆盖（单机单用户场景无实际并发）。
+
+## 应用图标替换（2026-11-20）：用户设计的 appIcon.png 接入
+
+状态：完成
+
+做了：
+- 根目录 `appIcon.png`（512×512 RGBA 正方形）经 `tauri icon` 生成全套图标至 `crates/app/icons/`（桌面 18 文件 + ios/android 目录；tauri.conf.json 引用的 32x32/128x128/128x128@2x/icon.ico 文件名不变，零配置改动）；源文件移入 `crates/app/icons/appIcon.png` 留作再生成源。
+
+自检输出（真实结果）：
+- `tauri build` 重建后 `Icon.ExtractAssociatedIcon` 提取 exe 内嵌 32×32 图标与新生成 `32x32.png` 逐像素比对 **avg diff 0.0**；NSIS bundle 2.52MB。
+
+关键坑（备案）：
+- **仅替换 `icons/*.png` 不触发图标重嵌**：图标资源由 `tauri-build`（build.rs 内 winres）在编译期嵌入，`cargo:rerun-if-changed` 不覆盖 icons 目录——touch main.rs 重编译也无济于事（1.24s 空转、exe hash 不变）。**必须 touch `crates/app/build.rs`** 强制 build script 重跑（真实重编译 1m31s，exe hash 变化）后新图标才生效。
+
+## v1.2（2026-11-05）：v1.1 体验反馈三项 — 图标补齐 + 部署 Popover 重设计 + 无边框窗口
+
+状态：完成（docs/REVIEW.md「v1.1体验反馈」3 项 ✅；复检后 56 工具图标全覆盖，字母回退清零）
+
+做了：
+- **#1 图标补齐（10 缺口 + Trae 更新，最终全量清零）**：复查发现此前只看了 SM 旧 tag——**最新版 skills-manager 1.43.3 新增了 workbuddy.png / zcode.svg / gitlab_duo.svg / deepseek_harness.svg / minimax_code.png 官方图标**，全部下载采用（覆盖 simple-icons 自制稿；minimax 官方为 png）；zed 保持 simple-icons 稿（`#084CCF`）；`trae.svg` 替换为官方最新 Logo（simple-icons，`#32F08C`；SM 1.43.3 的 trae.svg 为 140×34 横版带背景块，不适小尺寸，弃用）。devecocode 无专属 Logo → 采用**华为 DevEco 官方品牌标志**（本机 `D:\DevEcoStudio\...\devecostudio.svg`，蓝色渐变）。QClaw / EasyClaw / AutoClaw（OpenClaw 生态衍生，无独立 Logo）→ `ToolIcon.tsx` ALIASES 沿用**供应商 OpenClaw 品牌图标**（用户确认方案）。`ToolIcon.tsx` ASSETS +4（devecocode/workbuddy/zcode/minimax_code.png）、ALIASES +3（qclaw/easyclaw/autoclaw→openclaw）。**56 工具全部有品牌图标，字母回退清零**。
+- **#2 部署交互重设计（DeployPopover）**：v1.1 卡片内 chip 墙（7+ 枚 2 字符 chip 溢出 240px 卡片、语义模糊、部署/撤销混点）移除。卡片底部改为「已部署品牌图标摘要（16px，≤4 枚 + n）+『部署到…』+『删除』」；新增 `components/DeployPopover.tsx`（固定定位 304px 宽 Popover，getBoundingClientRect 锚定按钮下方、下方放不下自动上翻、右缘夹取、外点/Esc 关闭）：列出全部可部署工具（ToolIcon 22px + 名称 + 形态短标），未部署行点击即部署（toast + 行状态实时翻转、面板不关），已部署行点击走既有撤销确认 Modal；只读来源行禁用（仅可撤销）；已部署但停用的工具仍列出行（可撤销）。卡片/列表两视图一致；移除「取消部署（n）」批量按钮与 revokeAll 分支（撤销统一收敛面板）。零后端/IPC 改动。
+- **#3 无边框窗口（VSCode 式）**：`tauri.conf.json` 主窗口 `decorations: false`；新增 `shell/TitleBar.tsx`（h-10 整条 `data-tauri-drag-region`：拖动/双击最大化/贴边 Snap；右侧最小化·最大化/还原·关闭三键，关闭悬停 `#e81123`；`onResized` 跟踪 isMaximized 切换 还原/最大化 图标）；capabilities 增补 `core:window:allow-minimize/toggle-maximize/close/start-dragging/is-maximized`；应用名与副标题自侧栏头部上移至标题栏（侧栏头部删除）；App.tsx 布局 TitleBar → HighlightBar → 内容；首启向导同样在标题栏下。
+
+自检输出（真实结果）：
+1. `npm run build` → 通过（tsc + vite，2070 modules）；i18n used=249 defined=316 zh/en 对齐 missing=0（新增 library.deployTo/deployPanel*/notDeployed/deployedTag/deployAction + titlebar.* 13 键；移除 undeploy/badge*/revokeAll 8 键）。
+2. `tauri build`（含图标复检后重建）→ Finished；exe **8.06MB ≤ 12MB**；NSIS bundle 2.52MB。
+3. CDP（WebView2 :9333，release exe）逐项核验：
+   - #3：标题栏 `data-tauri-drag-region` 在 + 最小化/最大化/关闭三键 aria 齐备；侧栏头部已去重；「最大化」点击 → 窗口最大化 + 按钮翻转为「还原」→ 点击还原成功。
+   - #2：68 卡片 0 chip 墙残留 + 68『部署到…』；首卡部署摘要 1 枚 codex 图标；Popover 打开（标题「部署「imagegen」」+ 7 行图标/形态/已部署态 + 底部提示）；点击已部署 Codex 行 → 撤销确认 Modal（「再想想」取消）；点击未部署 Claude Code 行 → 实际部署成功（toast + 面板行实时翻转为已部署 + 卡片摘要即时新增 claude_code.svg）→ 再点击走撤销确认恢复原状；外点关闭 Popover；列表视图 68 行同样可开面板。
+   - #1（复检）：workbuddy/zcode/devecocode/minimax_code.png/openclaw×4/gitlab_duo/deepseek_harness/trae 全部 naturalWidth>0；**字母回退 0（56 工具图标全覆盖）**；openclaw.svg 渲染 4 次（openclaw + qclaw/easyclaw/autoclaw 三别名）。
+
 ## v1.1（2026-11-04）：REVIEW 八项修复 — 扩表 56 工具 + 图标 + opener + 误报根因 + 全页动画
 
 状态：完成（docs/REVIEW.md 全部 8 项 ✅）

@@ -78,7 +78,11 @@ pub fn is_read_only_source(path: &Path, scope: &PathScope) -> bool {
     adapters::all()
         .iter()
         .filter(|a| a.platform_matches())
-        .any(|a| a.resolve_extra_scan_dirs(scope).iter().any(|d| path.starts_with(&d.path)))
+        .any(|a| {
+            a.resolve_extra_scan_dirs(scope)
+                .iter()
+                .any(|d| path.starts_with(&d.path))
+        })
 }
 
 /// 按 id 解析部署目录（deploy 命令 / `system_open_path("tool:<id>")` 共用）。
@@ -147,13 +151,19 @@ pub fn scan_roots(
         let tool_id = ToolId(adapter.id.to_string());
         for dir in adapter.resolve_global_skills_dirs(scope, overrides) {
             if fs.exists(&dir.path) {
-                push(ScanRoot::new(&dir.path).for_tool(tool_id.clone()), &mut roots, &mut seen);
+                push(
+                    ScanRoot::new(&dir.path).for_tool(tool_id.clone()),
+                    &mut roots,
+                    &mut seen,
+                );
             }
         }
         for dir in adapter.resolve_extra_scan_dirs(scope) {
             if fs.exists(&dir.path) {
                 push(
-                    ScanRoot::new(&dir.path).for_tool(tool_id.clone()).read_only(),
+                    ScanRoot::new(&dir.path)
+                        .for_tool(tool_id.clone())
+                        .read_only(),
                     &mut roots,
                     &mut seen,
                 );
@@ -189,7 +199,10 @@ pub fn doctor_targets(
             let tool_id = ToolId(a.id.to_string());
             a.resolve_global_skills_dirs(scope, overrides)
                 .into_iter()
-                .map(move |d| DoctorTarget { tool_id: tool_id.clone(), path: d.path })
+                .map(move |d| DoctorTarget {
+                    tool_id: tool_id.clone(),
+                    path: d.path,
+                })
         })
         .collect()
 }
@@ -242,7 +255,10 @@ mod tests {
     }
 
     fn find_tool<'a>(infos: &'a [ToolInfo], id: &str) -> &'a ToolInfo {
-        infos.iter().find(|t| t.id.0 == id).unwrap_or_else(|| panic!("缺少工具 {id}"))
+        infos
+            .iter()
+            .find(|t| t.id.0 == id)
+            .unwrap_or_else(|| panic!("缺少工具 {id}"))
     }
 
     #[test]
@@ -255,7 +271,10 @@ mod tests {
         let infos = tools(&fs, &scope, &ToolOverrides::new());
         let claude = find_tool(&infos, "claude_code");
         assert!(!claude.installed);
-        assert_eq!(claude.deploy_dir.as_deref(), Some(home.join(".claude").join("skills").as_path()));
+        assert_eq!(
+            claude.deploy_dir.as_deref(),
+            Some(home.join(".claude").join("skills").as_path())
+        );
         assert_eq!(claude.form_factor, FormFactor::Cli);
         assert!(!claude.icon.is_empty());
         assert!(!claude.docs_url.is_empty());
@@ -275,12 +294,10 @@ mod tests {
         assert_eq!(infos.iter().any(|t| t.id.0 == "amp"), amp_expected);
         // 三平台工具永远在列。
         assert!(infos.iter().any(|t| t.id.0 == "claude_code"));
-        assert!(infos
-            .iter()
-            .all(|t| adapters::find(&t.id.0)
-                .unwrap()
-                .platforms
-                .contains(PlatformMask::current())));
+        assert!(infos.iter().all(|t| adapters::find(&t.id.0)
+            .unwrap()
+            .platforms
+            .contains(PlatformMask::current())));
     }
 
     #[test]
@@ -314,10 +331,15 @@ mod tests {
             .iter()
             .find(|r| r.path == claude_skills)
             .expect("已存在的 claude skills 目录必须是扫描根");
-        assert_eq!(claude_root.tool_id.as_ref().map(|t| t.0.as_str()), Some("claude_code"));
+        assert_eq!(
+            claude_root.tool_id.as_ref().map(|t| t.0.as_str()),
+            Some("claude_code")
+        );
         assert!(!claude_root.read_only);
         // 中央库根在列，无归属。
-        assert!(roots.iter().any(|r| r.path == central && r.tool_id.is_none()));
+        assert!(roots
+            .iter()
+            .any(|r| r.path == central && r.tool_id.is_none()));
         // 未创建的目录（其余全部工具）不出现。
         assert!(roots.iter().all(|r| fs.exists(&r.path)));
     }
@@ -331,7 +353,13 @@ mod tests {
         std::fs::create_dir_all(&claude_skills).unwrap();
 
         let disabled = [ToolId("claude_code".into())];
-        let roots = scan_roots(&fs, &scope, &ToolOverrides::new(), &disabled, Path::new("/nonexistent"));
+        let roots = scan_roots(
+            &fs,
+            &scope,
+            &ToolOverrides::new(),
+            &disabled,
+            Path::new("/nonexistent"),
+        );
         assert!(
             roots.iter().all(|r| r.path != claude_skills),
             "被禁用工具的目录不参与扫描: {roots:?}"
@@ -350,10 +378,22 @@ mod tests {
         let extra = scope.resolve(adapter.extra_scan_dirs[0]);
         std::fs::create_dir_all(&extra).unwrap();
 
-        let roots = scan_roots(&fs, &scope, &ToolOverrides::new(), &[], Path::new("/nonexistent"));
-        let root = roots.iter().find(|r| r.path == extra).expect("extra 目录必须是扫描根");
+        let roots = scan_roots(
+            &fs,
+            &scope,
+            &ToolOverrides::new(),
+            &[],
+            Path::new("/nonexistent"),
+        );
+        let root = roots
+            .iter()
+            .find(|r| r.path == extra)
+            .expect("extra 目录必须是扫描根");
         assert!(root.read_only, "extra_scan_dirs 必须只读（§4.3）");
-        assert_eq!(root.tool_id.as_ref().map(|t| t.0.as_str()), Some(adapter.id));
+        assert_eq!(
+            root.tool_id.as_ref().map(|t| t.0.as_str()),
+            Some(adapter.id)
+        );
     }
 
     #[test]
@@ -370,7 +410,9 @@ mod tests {
         let targets = doctor_targets(&fs, &scope, &ToolOverrides::new(), &[]);
         assert!(!targets.is_empty());
         assert!(targets.iter().all(|t| t.tool_id.0 == "claude_code"));
-        assert!(targets.iter().any(|t| t.path == home.join(".claude").join("skills")));
+        assert!(targets
+            .iter()
+            .any(|t| t.path == home.join(".claude").join("skills")));
 
         // 禁用 claude：目标清空（禁用即不参与体检）。
         let disabled = [ToolId("claude_code".into())];
@@ -418,9 +460,13 @@ mod tests {
     #[test]
     fn tool_deploy_dir_rejects_unknown_tool() {
         let (_dir, scope) = scope();
-        let err =
-            tool_deploy_dir(&ToolId("no_such_tool".into()), &ProdFileSystem, &scope, &ToolOverrides::new())
-                .unwrap_err();
+        let err = tool_deploy_dir(
+            &ToolId("no_such_tool".into()),
+            &ProdFileSystem,
+            &scope,
+            &ToolOverrides::new(),
+        )
+        .unwrap_err();
         assert_eq!(err.kind, skillbox_domain::ErrorKind::NotFound);
     }
 

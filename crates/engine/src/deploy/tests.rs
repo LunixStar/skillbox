@@ -14,9 +14,7 @@ use std::sync::Arc;
 use skillbox_domain::{
     AppError, AppResult, ErrorKind, ReplacePolicy, SkillId, SyncMode, TargetState, ToolId,
 };
-use skillbox_ports::{
-    Clock, EntryMeta, FileSystem, ProdFileSystem, ProdLinker, WatchMute,
-};
+use skillbox_ports::{Clock, EntryMeta, FileSystem, ProdFileSystem, ProdLinker, WatchMute};
 
 use super::classify::{SourceMarker, SOURCE_MARKER_FILE};
 use super::policy::overwrite_authorized;
@@ -69,7 +67,12 @@ pub(super) fn setup_env() -> TestEnv {
 impl TestEnv {
     /// 任意 agent 的目标路径（`agents/<agent>/skills/skill-a`）。
     pub(super) fn target_path(&self, agent: &str) -> PathBuf {
-        self.root.path().join("agents").join(agent).join("skills").join("skill-a")
+        self.root
+            .path()
+            .join("agents")
+            .join(agent)
+            .join("skills")
+            .join("skill-a")
     }
 
     pub(super) fn deploy_req<'a>(
@@ -123,7 +126,10 @@ pub(super) fn dt_copy(env: &TestEnv, agent: &str) -> DeployTarget {
 }
 
 pub(super) fn ut(env: &TestEnv, agent: &str) -> UndeployTarget {
-    UndeployTarget { tool_id: ToolId(agent.into()), path: env.target_path(agent) }
+    UndeployTarget {
+        tool_id: ToolId(agent.into()),
+        path: env.target_path(agent),
+    }
 }
 
 /// 构造"别人的链接"：Windows 用 junction（无权限要求），Unix 用 symlink。
@@ -225,11 +231,18 @@ fn recorded_symlink_never_deletes_real_dir() {
     ))
     .unwrap_err();
 
-    assert_eq!(err.kind, ErrorKind::TargetConflict, "必须是 TargetConflict: {err}");
+    assert_eq!(
+        err.kind,
+        ErrorKind::TargetConflict,
+        "必须是 TargetConflict: {err}"
+    );
     // 真实目录与用户文件必须原样保留。
     let meta = std::fs::symlink_metadata(&target).unwrap();
     assert!(meta.is_dir(), "目标必须仍是真实目录（lstat 语义）");
-    assert_eq!(std::fs::read(target.join("user-data.txt")).unwrap(), b"precious");
+    assert_eq!(
+        std::fs::read(target.join("user-data.txt")).unwrap(),
+        b"precious"
+    );
     // conflicts 必须指着那个目录说话（§2.3）。
     let details = err.details.expect("TargetConflict 必须携带 details");
     assert_eq!(details.conflicts.len(), 1);
@@ -242,25 +255,69 @@ fn recorded_symlink_never_deletes_real_dir() {
 fn overwrite_authorized_matches_decision_table() {
     let cases: Vec<(TargetState, ReplacePolicy<'_>, bool)> = vec![
         (TargetState::Absent, ReplacePolicy::NoClobber, true),
-        (TargetState::Absent, ReplacePolicy::Recorded { mode: "symlink" }, true),
-        (TargetState::Absent, ReplacePolicy::Recorded { mode: "copy" }, true),
+        (
+            TargetState::Absent,
+            ReplacePolicy::Recorded { mode: "symlink" },
+            true,
+        ),
+        (
+            TargetState::Absent,
+            ReplacePolicy::Recorded { mode: "copy" },
+            true,
+        ),
         (TargetState::Absent, ReplacePolicy::UserConfirmed, true),
         (TargetState::LinkToSource, ReplacePolicy::NoClobber, true),
-        (TargetState::LinkToSource, ReplacePolicy::Recorded { mode: "symlink" }, true),
-        (TargetState::LinkToSource, ReplacePolicy::Recorded { mode: "copy" }, true),
-        (TargetState::LinkToSource, ReplacePolicy::UserConfirmed, true),
+        (
+            TargetState::LinkToSource,
+            ReplacePolicy::Recorded { mode: "symlink" },
+            true,
+        ),
+        (
+            TargetState::LinkToSource,
+            ReplacePolicy::Recorded { mode: "copy" },
+            true,
+        ),
+        (
+            TargetState::LinkToSource,
+            ReplacePolicy::UserConfirmed,
+            true,
+        ),
         (TargetState::ForeignLink, ReplacePolicy::NoClobber, false),
-        (TargetState::ForeignLink, ReplacePolicy::Recorded { mode: "symlink" }, false),
-        (TargetState::ForeignLink, ReplacePolicy::Recorded { mode: "copy" }, false),
+        (
+            TargetState::ForeignLink,
+            ReplacePolicy::Recorded { mode: "symlink" },
+            false,
+        ),
+        (
+            TargetState::ForeignLink,
+            ReplacePolicy::Recorded { mode: "copy" },
+            false,
+        ),
         (TargetState::ForeignLink, ReplacePolicy::UserConfirmed, true),
         // 【硬约束】Recorded{mode:"symlink"} 绝不授权删除 RealDir。
         (TargetState::RealDir, ReplacePolicy::NoClobber, false),
-        (TargetState::RealDir, ReplacePolicy::Recorded { mode: "symlink" }, false),
-        (TargetState::RealDir, ReplacePolicy::Recorded { mode: "copy" }, false),
+        (
+            TargetState::RealDir,
+            ReplacePolicy::Recorded { mode: "symlink" },
+            false,
+        ),
+        (
+            TargetState::RealDir,
+            ReplacePolicy::Recorded { mode: "copy" },
+            false,
+        ),
         (TargetState::RealDir, ReplacePolicy::UserConfirmed, true),
         (TargetState::RealFile, ReplacePolicy::NoClobber, false),
-        (TargetState::RealFile, ReplacePolicy::Recorded { mode: "symlink" }, false),
-        (TargetState::RealFile, ReplacePolicy::Recorded { mode: "copy" }, false),
+        (
+            TargetState::RealFile,
+            ReplacePolicy::Recorded { mode: "symlink" },
+            false,
+        ),
+        (
+            TargetState::RealFile,
+            ReplacePolicy::Recorded { mode: "copy" },
+            false,
+        ),
         (TargetState::RealFile, ReplacePolicy::UserConfirmed, true),
     ];
     for (state, policy, expected) in cases {
@@ -284,7 +341,12 @@ fn absent_deploys_in_symlink_and_copy_modes() {
     let report =
         deploy(env.deploy_req(ReplacePolicy::NoClobber, vec![dt(&env, "agentA")])).unwrap();
     assert_eq!(report.results.len(), 1);
-    assert_eq!(report.results[0].outcome, ToolDeployOutcome::Deployed { mode: SyncMode::Symlink });
+    assert_eq!(
+        report.results[0].outcome,
+        ToolDeployOutcome::Deployed {
+            mode: SyncMode::Symlink
+        }
+    );
     let link = env.target_path("agentA");
     assert_eq!(
         env.fs.canonicalize(&link).unwrap(),
@@ -298,10 +360,15 @@ fn absent_deploys_in_symlink_and_copy_modes() {
         deploy(env.deploy_req(ReplacePolicy::NoClobber, vec![dt_copy(&env, "agentB")])).unwrap();
     assert_eq!(
         report.results[0].outcome,
-        ToolDeployOutcome::Deployed { mode: SyncMode::Copy }
+        ToolDeployOutcome::Deployed {
+            mode: SyncMode::Copy
+        }
     );
     let copy = env.target_path("agentB");
-    assert!(std::fs::symlink_metadata(&copy).unwrap().is_dir(), "副本必须是真实目录");
+    assert!(
+        std::fs::symlink_metadata(&copy).unwrap().is_dir(),
+        "副本必须是真实目录"
+    );
     assert!(copy.join("SKILL.md").exists());
     assert!(copy.join("run.sh").exists());
 }
@@ -314,7 +381,10 @@ fn link_to_source_redeploy_is_idempotent() {
     // 重复部署：目标已是指向本源的链接 → AlreadyUpToDate，不再写盘。
     let report =
         deploy(env.deploy_req(ReplacePolicy::NoClobber, vec![dt(&env, "agentA")])).unwrap();
-    assert_eq!(report.results[0].outcome, ToolDeployOutcome::AlreadyUpToDate);
+    assert_eq!(
+        report.results[0].outcome,
+        ToolDeployOutcome::AlreadyUpToDate
+    );
     // trash 未出现任何东西（无删除动作）。
     assert_eq!(std::fs::read_dir(&env.trash).unwrap().count(), 0);
     assert!(env.target_path("agentA").join("SKILL.md").exists());
@@ -343,15 +413,23 @@ fn foreign_link_rejected_under_noclobber_allowed_under_user_confirmed() {
         deploy(env.deploy_req(ReplacePolicy::UserConfirmed, vec![dt(&env, "agentA")])).unwrap();
     assert_eq!(
         report.results[0].outcome,
-        ToolDeployOutcome::Deployed { mode: SyncMode::Symlink }
+        ToolDeployOutcome::Deployed {
+            mode: SyncMode::Symlink
+        }
     );
     assert_eq!(
         env.fs.canonicalize(&target).unwrap(),
         env.fs.canonicalize(&env.source).unwrap()
     );
     // 被替换的外源链接可在 trash 找回（v1 无硬删除）。
-    assert!(env.trash.join(NOW_MS.to_string()).join("skill-a").exists(), "旧链接必须在 trash 中");
-    assert!(elsewhere.join("not-ours.txt").exists(), "外源目标内容不受影响");
+    assert!(
+        env.trash.join(NOW_MS.to_string()).join("skill-a").exists(),
+        "旧链接必须在 trash 中"
+    );
+    assert!(
+        elsewhere.join("not-ours.txt").exists(),
+        "外源目标内容不受影响"
+    );
 }
 
 #[test]
@@ -387,7 +465,11 @@ fn failed_copy_deploy_leaves_no_partial_target() {
     let leftovers: Vec<_> = std::fs::read_dir(&env.agent_a)
         .unwrap()
         .filter_map(|e| e.ok())
-        .filter(|e| e.file_name().to_string_lossy().starts_with(".skillbox-deploy-"))
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with(".skillbox-deploy-")
+        })
         .collect();
     assert!(leftovers.is_empty(), "临时路径必须清理: {leftovers:?}");
     // 正本不受影响。
@@ -397,8 +479,7 @@ fn failed_copy_deploy_leaves_no_partial_target() {
 #[test]
 fn deploy_missing_source_is_not_found() {
     let env = setup_env();
-    let mut req =
-        env.deploy_req(ReplacePolicy::UserConfirmed, vec![dt(&env, "agentA")]);
+    let mut req = env.deploy_req(ReplacePolicy::UserConfirmed, vec![dt(&env, "agentA")]);
     req.source = env.root.path().join("central").join("no-such-skill");
     let err = deploy(req).unwrap_err();
     assert_eq!(err.kind, ErrorKind::NotFound);
@@ -425,7 +506,11 @@ fn deploy_mutes_and_unmutes_watcher_balanced() {
     let mut req = env.deploy_req(ReplacePolicy::NoClobber, vec![dt(&env, "agentA")]);
     req.watcher = Some(watch.clone());
     deploy(req).unwrap(); // AlreadyUpToDate
-    assert_eq!(watch.muted.load(Ordering::SeqCst), 2, "幂等跳过不得触发 mute");
+    assert_eq!(
+        watch.muted.load(Ordering::SeqCst),
+        2,
+        "幂等跳过不得触发 mute"
+    );
 
     // 失败路径同样成对（FailWriteFs 注入 write 失败）。
     let req = DeployRequest {
@@ -434,7 +519,10 @@ fn deploy_mutes_and_unmutes_watcher_balanced() {
         ..env.deploy_req(ReplacePolicy::NoClobber, vec![dt_copy(&env, "agentC")])
     };
     let report = deploy(req).unwrap();
-    assert!(matches!(report.results[0].outcome, ToolDeployOutcome::Failed { .. }));
+    assert!(matches!(
+        report.results[0].outcome,
+        ToolDeployOutcome::Failed { .. }
+    ));
     assert_eq!(watch.muted.load(Ordering::SeqCst), 3);
     assert_eq!(watch.unmuted.load(Ordering::SeqCst), 3);
 
@@ -443,7 +531,11 @@ fn deploy_mutes_and_unmutes_watcher_balanced() {
     let mut req = env.deploy_req(ReplacePolicy::NoClobber, vec![dt(&env, "agentD")]);
     req.watcher = Some(watch.clone());
     assert!(deploy(req).is_err());
-    assert_eq!(watch.muted.load(Ordering::SeqCst), 3, "冲突拒绝不得触发 mute");
+    assert_eq!(
+        watch.muted.load(Ordering::SeqCst),
+        3,
+        "冲突拒绝不得触发 mute"
+    );
 }
 
 // ---------------------------------------------------------------------------

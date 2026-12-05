@@ -96,6 +96,9 @@ export interface UpdateCheckOutcome {
   currentRevision: string | null;
   newRevision: string | null;
   diffSummary: string | null;
+  /// 上游 SKILL.md 头部（≤256 KiB；只读双栏 diff 的上游侧）。本地 /
+  /// 压缩包 / git 不可用时为 null。
+  upstreamSkillMd: string | null;
   note: string | null;
 }
 
@@ -229,6 +232,64 @@ export interface CostReport {
 }
 
 // ---------------------------------------------------------------------------
+// 标签（library_tags_list / library_tags_set；K4）
+// ---------------------------------------------------------------------------
+
+/// `skill_tags` 单行 (skill_id, tag)；`skillId` 即 SQLite `skills.id`。
+export interface TagRow {
+  skillId: number;
+  tag: string;
+}
+
+// ---------------------------------------------------------------------------
+// 预设（presets_list / presets_mut；REVIEW C.2 #6）
+// ---------------------------------------------------------------------------
+
+/// `presets` 单行：批量部署意图的命名存储。
+export interface PresetRow {
+  name: string;
+  skillIds: number[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type PresetAction = "upsert" | "delete";
+
+// ---------------------------------------------------------------------------
+// 维护面板（§8：cache / trash / logs；K1 / K2 / K3）
+// ---------------------------------------------------------------------------
+
+export interface CacheEntry {
+  name: string;
+  path: string;
+  /// 目录为递归总字节；符号链接只计链接自身。
+  sizeBytes: number;
+  modifiedMs: number;
+}
+
+export interface CacheClearReport {
+  dryRun: boolean;
+  /// 本次选中的条目名（按盘上顺序）。
+  removed: string[];
+  freedBytes: number;
+}
+
+export interface TrashEntry {
+  /// 槽位目录名（移入 trash 时的 now_ms）。
+  slot: string;
+  name: string;
+  path: string;
+  kind: "dir" | "file" | "symlink" | "other";
+  sizeBytes: number;
+  modifiedMs: number;
+}
+
+export interface TrashRestoreOutcome {
+  dryRun: boolean;
+  restoredTo: string;
+}
+
+// ---------------------------------------------------------------------------
 // SKILL.md 编辑器（§9.3：doc_read / doc_write / doc_validate）
 // ---------------------------------------------------------------------------
 
@@ -282,6 +343,18 @@ export function libraryRemove(opts: {
   dryRun: boolean;
 }) {
   return invoke<unknown>("library_remove", opts);
+}
+
+/// git 入库（REVIEW C.2 #10）：`url` 支持 `owner/repo` 简写与
+/// skills.sh 短链（后端归一化为 github URL）。
+export function libraryInstallGit(opts: {
+  url: string;
+  subpath: string | null;
+  revision: string | null;
+  name: string | null;
+  dryRun: boolean;
+}) {
+  return invoke<InstallOutcome>("library_install_git", opts);
 }
 
 export function deployApply(opts: {
@@ -366,6 +439,57 @@ export function settingsSet(opts: { key: string; value: string; dryRun: boolean 
 
 export function systemOpenPath(id: string) {
   return invoke<unknown>("system_open_path", { id });
+}
+
+// ---------------------------------------------------------------------------
+// 维护面板（K1 / K2 / K3）与标签（K4）
+// ---------------------------------------------------------------------------
+
+/// 日志导出（§9.4）：logs/ 文本日志 + 最近 500 条 audit_log 打成 zip，
+/// 存 `~/.skillbox/logs/skillbox-log-<ts>.zip`，返回路径字符串。
+export const systemLogsExport = () => invoke<string>("system_logs_export");
+
+export const systemCacheInspect = () => invoke<CacheEntry[]>("system_cache_inspect");
+
+/// `names` 省略清全部；指定则只清列出的条目（任一不存在整体拒绝）。
+/// 先 `dry_run: true` 预览（报告将删除项与释放字节数），确认后执行。
+export function systemCacheClear(opts: { names: string[] | null; dryRun: boolean }) {
+  return invoke<CacheClearReport>("system_cache_clear", opts);
+}
+
+export const systemTrashList = () => invoke<TrashEntry[]>("system_trash_list");
+
+/// 恢复 trash 条目；v1 仅支持恢复到中央库（dest = "central"）。
+export function systemTrashRestore(opts: {
+  slot: string;
+  name: string;
+  dest: "central";
+  dryRun: boolean;
+}) {
+  return invoke<TrashRestoreOutcome>("system_trash_restore", opts);
+}
+
+/// 全部 (skill, tag) 行（卡片标签展示与标签筛选的数据源）。
+export const libraryTagsList = () => invoke<TagRow[]>("library_tags_list");
+
+/// 整组替换某 skill 的标签（trim / 去重 / ≤32 字符 / ≤16 个）。
+/// `dry_run: true` 只做校验并返回归一化预览，零写盘。
+export function libraryTagsSet(opts: { skillId: number; tags: string[]; dryRun: boolean }) {
+  return invoke<string[]>("library_tags_set", opts);
+}
+
+/// 全部预设（名称字典序）。
+export const presetsList = () => invoke<PresetRow[]>("presets_list");
+
+/// 预设写：upsert（需 skillIds，去重保序，成员须全部存在）或 delete。
+/// `dry_run: true` 只校验零写盘。统一返回操作后的全量列表。
+export function presetsMut(opts: {
+  action: PresetAction;
+  name: string;
+  skillIds: number[] | null;
+  dryRun: boolean;
+}) {
+  return invoke<PresetRow[]>("presets_mut", opts);
 }
 
 /// 单个 skill 的纯静态安全扫描（§9.1；结果同时缓存在后端，

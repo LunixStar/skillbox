@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="64px" height="64px" viewBox="0 0 64 64" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <!-- Generator: Sketch 64 (93537) - https://sketch.com -->
+    <title>64x64</title>
+    <desc>Created with Sketch.</desc>
+    <defs>
+        <linearGradient x1="100%" y1="57.496769%" x2="39.3476319%" y2="57.496769%" id="linearGradient-1">
+            <stop stop-color="#2C8DDD" offset="0%"></stop>
+            <stop stop-color="#3357AC" offset="100%"></stop>
+        </linearGradient>
+        <linearGradient x1="61.1956597%" y1="9.83749636%" x2="24.6260848%" y2="86.592516%" id="linearGradient-2">
+            <stop stop-color="#2369BD" offset="0%"></stop>
+            <stop stop-color="#307BD4" offset="32.2104409%"></stop>
+            <stop stop-color="#3C6ACB" offset="100%"></stop>
+        </linearGradient>
+        <linearGradient x1="32.1783864%" y1="76.30057%" x2="67.9726273%" y2="0%" id="linearGradient-3">
+            <stop stop-color="#1A88AC" offset="0%"></stop>
+            <stop stop-color="#4BDEE8" offset="100%"></stop>
+        </linearGradient>
+    </defs>
+    <g id="64x64" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="devecostudio" transform="translate(0.000000, 7.000000)" fill-rule="nonzero">
+            <polygon id="路径-3" fill="url(#linearGradient-1)" transform="translate(50.152049, 44.408065) scale(-1, 1) translate(-50.152049, -44.408065) " points="36.304096 38.1494643 64.0000024 38.1494643 64.0000024 50.6666667 43.7088003 50.6666667"></polygon>
+            <polygon id="合并形状" fill="url(#linearGradient-2)" transform="translate(44.101366, 25.333333) scale(-1, 1) translate(-44.101366, -25.333333) " points="48.500535 0 63.965843 0 64.0000016 0.0226539856 31.607435 50.6666667 24.2027307 38.1494643"></polygon>
+            <polygon id="合并形状" fill="url(#linearGradient-3)" points="24.2978042 0 39.7631123 0 39.7972709 0.0226539856 7.40470435 50.6666667 -1.5158245e-13 38.1494643"></polygon>
+            <polygon id="路径-3" fill="#1C9DCC" points="0 38.1494643 27.6959064 38.1494643 27.6959064 50.6666667 7.40470435 50.6666667"></polygon>
+        </g>
+    </g>
+</svg>

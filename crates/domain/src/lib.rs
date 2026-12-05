@@ -321,7 +321,11 @@ pub struct PathConflict {
 
 impl AppError {
     pub fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
-        AppError { kind, message: message.into(), details: None }
+        AppError {
+            kind,
+            message: message.into(),
+            details: None,
+        }
     }
 
     pub fn io(message: impl Into<String>) -> Self {
@@ -361,7 +365,10 @@ impl AppError {
         AppError {
             kind: ErrorKind::TargetConflict,
             message: message.into(),
-            details: Some(ErrorDetails { conflicts, io_denied: None }),
+            details: Some(ErrorDetails {
+                conflicts,
+                io_denied: None,
+            }),
         }
     }
 
@@ -370,7 +377,10 @@ impl AppError {
         AppError {
             kind: ErrorKind::Io,
             message: message.into(),
-            details: Some(ErrorDetails { conflicts: Vec::new(), io_denied: Some(true) }),
+            details: Some(ErrorDetails {
+                conflicts: Vec::new(),
+                io_denied: Some(true),
+            }),
         }
     }
 
@@ -449,8 +459,14 @@ mod tests {
             updated_at: 2,
         };
         let json = serde_json::to_value(&meta).unwrap();
-        assert!(json.get("originKind").is_some(), "originKind 必须是 camelCase");
-        assert!(json.get("canonicalPath").is_some(), "canonicalPath 必须是 camelCase");
+        assert!(
+            json.get("originKind").is_some(),
+            "originKind 必须是 camelCase"
+        );
+        assert!(
+            json.get("canonicalPath").is_some(),
+            "canonicalPath 必须是 camelCase"
+        );
         // roundtrip
         let back: SkillMeta = serde_json::from_value(json).unwrap();
         assert_eq!(back, meta);
@@ -460,7 +476,11 @@ mod tests {
     fn replace_policy_roundtrip() {
         let policy = ReplacePolicy::Recorded { mode: "symlink" };
         let json = serde_json::to_string(&policy).unwrap();
-        assert!(json.contains("noClobber") || json.contains("recorded") || json.contains("userConfirmed"));
+        assert!(
+            json.contains("noClobber")
+                || json.contains("recorded")
+                || json.contains("userConfirmed")
+        );
         let back: ReplacePolicy<'_> = serde_json::from_str(&json).unwrap();
         assert!(matches!(back, ReplacePolicy::Recorded { mode: "symlink" }));
     }
@@ -469,7 +489,10 @@ mod tests {
     fn target_conflict_carries_paths() {
         let err = AppError::target_conflict(
             "目标目录已存在",
-            vec![PathConflict { path: PathBuf::from("/x/y"), reason: "真实目录".into() }],
+            vec![PathConflict {
+                path: PathBuf::from("/x/y"),
+                reason: "真实目录".into(),
+            }],
         );
         assert!(matches!(err.kind, ErrorKind::TargetConflict));
         let details = err.details.unwrap();

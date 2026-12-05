@@ -1,6 +1,7 @@
 //! migration 框架（TASKBOOK §3.2）：版本表 + 顺序迁移。
 //!
-//! v1 只有一个迁移 `migrate_v0_to_v1`（6 张表）。新增迁移时在
+//! v1 = `migrate_v0_to_v1`（6 张表）；v1.4 追加 `migrate_v1_to_v2`
+//! （`presets` 第 7 张表，§15 修订记录）。新增迁移时在
 //! [`MIGRATIONS`] 末尾追加（版本号严格递增），禁止修改已发布的迁移。
 
 use rusqlite::Connection;
@@ -59,17 +60,34 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );
 "#;
 
+/// v1 → v2：`presets` 第 7 张表（TASKBOOK §15 v1.4 修订）。
+const MIGRATE_V1_TO_V2: &str = r#"
+CREATE TABLE IF NOT EXISTS presets (
+    name       TEXT PRIMARY KEY,                 -- 预设名（trim 后非空，≤64 字符）
+    skill_ids  TEXT    NOT NULL,                 -- JSON 数组 [id, ...]（去重保序）
+    created_at INTEGER NOT NULL,                 -- epoch ms
+    updated_at INTEGER NOT NULL                  -- epoch ms
+);
+"#;
+
 struct Migration {
     version: i64,
     name: &'static str,
     sql: &'static str,
 }
 
-const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    name: "migrate_v0_to_v1",
-    sql: MIGRATE_V0_TO_V1,
-}];
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        name: "migrate_v0_to_v1",
+        sql: MIGRATE_V0_TO_V1,
+    },
+    Migration {
+        version: 2,
+        name: "migrate_v1_to_v2",
+        sql: MIGRATE_V1_TO_V2,
+    },
+];
 
 fn db_err(e: rusqlite::Error) -> AppError {
     AppError::database(e.to_string())
@@ -143,16 +161,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fresh_db_reaches_v1() {
+    fn fresh_db_reaches_latest_version() {
         let conn = Connection::open_in_memory().unwrap();
         assert_eq!(current_version(&conn).unwrap(), 0);
         run_migrations(&conn).unwrap();
-        assert_eq!(current_version(&conn).unwrap(), 1);
-        // 版本表恰好记录一条
+        assert_eq!(current_version(&conn).unwrap(), 2);
+        // 版本表恰好记录两条
         let n: i64 = conn
             .query_row("SELECT COUNT(*) FROM schema_migrations", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(n, 1);
+        assert_eq!(n, 2);
+    }
+
+    #[test]
+    fn v1_db_migrates_to_v2() {
+        // 模拟已发布 v1 库：手工建版本表记录 v1，再跑迁移框架。
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL);
+             INSERT INTO schema_migrations VALUES (1, 'migrate_v0_to_v1', 1);",
+        )
+        .unwrap();
+        run_migrations(&conn).unwrap();
+        assert_eq!(current_version(&conn).unwrap(), 2);
+        // presets 表可用
+        conn.execute(
+            "INSERT INTO presets (name, skill_ids, created_at, updated_at) VALUES ('p', '[]', 1, 1)",
+            [],
+        )
+        .unwrap();
     }
 
     #[test]

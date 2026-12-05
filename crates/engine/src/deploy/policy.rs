@@ -38,7 +38,9 @@ pub(crate) fn overwrite_authorized(state: TargetState, policy: &ReplacePolicy<'_
 /// 未授权状态的冲突原因（进入 `details.conflicts`，UI"指着目录说话"）。
 pub(crate) fn conflict_reason(state: TargetState) -> String {
     match state {
-        TargetState::ForeignLink => "链接指向别处或悬空（用户配置），覆盖需 UserConfirmed".to_string(),
+        TargetState::ForeignLink => {
+            "链接指向别处或悬空（用户配置），覆盖需 UserConfirmed".to_string()
+        }
         TargetState::RealDir => "真实目录（可能含用户数据），覆盖需 UserConfirmed".to_string(),
         TargetState::RealFile => "真实文件，覆盖需 UserConfirmed".to_string(),
         TargetState::Absent | TargetState::LinkToSource => "无冲突".to_string(),

@@ -263,7 +263,12 @@ impl MemoryScanCache {
 
 impl ScanCache for MemoryScanCache {
     fn get(&self, path: &Path) -> AppResult<Option<CachedScanEntry>> {
-        Ok(self.inner.lock().expect("MemoryScanCache poisoned").get(path).cloned())
+        Ok(self
+            .inner
+            .lock()
+            .expect("MemoryScanCache poisoned")
+            .get(path)
+            .cloned())
     }
 
     fn put(&self, entry: &CachedScanEntry) -> AppResult<()> {
@@ -297,7 +302,12 @@ pub struct OriginInfo {
 impl OriginInfo {
     /// 本地来源（收编 / 本地目录入库）。
     pub fn local() -> Self {
-        OriginInfo { kind: OriginKind::Local, ref_path: None, subpath: None, revision: None }
+        OriginInfo {
+            kind: OriginKind::Local,
+            ref_path: None,
+            subpath: None,
+            revision: None,
+        }
     }
 
     /// git 来源。
@@ -399,12 +409,20 @@ impl MemoryIndexStore {
 
     /// 全部 skill 行（插入序）。
     pub fn skills(&self) -> Vec<StoredSkill> {
-        self.inner.lock().expect("MemoryIndexStore poisoned").skills.clone()
+        self.inner
+            .lock()
+            .expect("MemoryIndexStore poisoned")
+            .skills
+            .clone()
     }
 
     /// 全部 target 行（插入序）。
     pub fn targets(&self) -> Vec<StoredTarget> {
-        self.inner.lock().expect("MemoryIndexStore poisoned").targets.clone()
+        self.inner
+            .lock()
+            .expect("MemoryIndexStore poisoned")
+            .targets
+            .clone()
     }
 }
 
@@ -453,7 +471,11 @@ impl IndexStore for MemoryIndexStore {
             mode,
             source_hash: source_hash.map(|h| h.to_string()),
         };
-        match st.targets.iter_mut().find(|t| t.skill_id == skill_id && t.tool_id == *tool_id) {
+        match st
+            .targets
+            .iter_mut()
+            .find(|t| t.skill_id == skill_id && t.tool_id == *tool_id)
+        {
             Some(existing) => *existing = row,
             None => st.targets.push(row),
         }
@@ -462,7 +484,8 @@ impl IndexStore for MemoryIndexStore {
 
     fn delete_target(&self, skill_id: SkillId, tool_id: &ToolId) -> AppResult<()> {
         let mut st = self.inner.lock().expect("MemoryIndexStore poisoned");
-        st.targets.retain(|t| !(t.skill_id == skill_id && t.tool_id == *tool_id));
+        st.targets
+            .retain(|t| !(t.skill_id == skill_id && t.tool_id == *tool_id));
         Ok(())
     }
 
@@ -485,7 +508,9 @@ impl IndexStore for MemoryIndexStore {
             .skills
             .iter_mut()
             .find(|s| s.id == skill_id)
-            .ok_or_else(|| skillbox_domain::AppError::not_found(format!("skill #{skill_id} 不存在")))?;
+            .ok_or_else(|| {
+                skillbox_domain::AppError::not_found(format!("skill #{skill_id} 不存在"))
+            })?;
         row.description = description.to_string();
         row.origin = origin.clone();
         row.content_hash = content_hash.map(|h| h.to_string());
@@ -523,8 +548,12 @@ mod tests {
                 None,
             )
             .unwrap();
-        store.upsert_target(id, &tool_a, Path::new("/a/demo"), SyncMode::Symlink, None).unwrap();
-        store.upsert_target(id, &tool_b, Path::new("/b/demo"), SyncMode::Copy, None).unwrap();
+        store
+            .upsert_target(id, &tool_a, Path::new("/a/demo"), SyncMode::Symlink, None)
+            .unwrap();
+        store
+            .upsert_target(id, &tool_b, Path::new("/b/demo"), SyncMode::Copy, None)
+            .unwrap();
 
         // 删除单条 target：另一条保留。
         store.delete_target(id, &tool_a).unwrap();
@@ -542,20 +571,37 @@ mod tests {
     fn memory_index_store_refresh_skill_updates_mutable_columns() {
         let store = MemoryIndexStore::new();
         let id = store
-            .insert_skill("demo", "old", &OriginInfo::local(), Path::new("/central/demo"), Some("h1"))
+            .insert_skill(
+                "demo",
+                "old",
+                &OriginInfo::local(),
+                Path::new("/central/demo"),
+                Some("h1"),
+            )
             .unwrap();
         store
-            .refresh_skill(id, "new desc", &OriginInfo::git("https://x", None, Some("r2".into())), Some("h2"))
+            .refresh_skill(
+                id,
+                "new desc",
+                &OriginInfo::git("https://x", None, Some("r2".into())),
+                Some("h2"),
+            )
             .unwrap();
         let row = &store.skills()[0];
         assert_eq!(row.description, "new desc");
         assert_eq!(row.origin.revision.as_deref(), Some("r2"));
         assert_eq!(row.content_hash.as_deref(), Some("h2"));
         assert_eq!(row.name, "demo", "名称不可变");
-        assert_eq!(row.canonical_path, Path::new("/central/demo"), "正本位置不可变");
+        assert_eq!(
+            row.canonical_path,
+            Path::new("/central/demo"),
+            "正本位置不可变"
+        );
 
         // 不存在的 skill → NotFound。
-        let err = store.refresh_skill(SkillId(999), "x", &OriginInfo::local(), None).unwrap_err();
+        let err = store
+            .refresh_skill(SkillId(999), "x", &OriginInfo::local(), None)
+            .unwrap_err();
         assert_eq!(err.kind, skillbox_domain::ErrorKind::NotFound);
     }
 

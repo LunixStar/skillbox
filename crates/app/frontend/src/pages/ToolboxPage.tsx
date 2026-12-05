@@ -22,8 +22,9 @@ import {
   useTools,
 } from "../api/queries";
 import { useToast } from "../components/Toast";
+import MaintenanceKit from "../components/MaintenanceKit";
 import { FindingList, RiskBadge } from "../components/SecurityKit";
-import { Badge, Button, EmptyState, Skeleton, Tag } from "../components/ui";
+import { Badge, Button, Skeleton, Tag } from "../components/ui";
 import { useI18n } from "../i18n";
 
 // ---------------------------------------------------------------------------
@@ -297,8 +298,9 @@ export default function ToolboxPage() {
         <SecuritySection />
         <CostSection />
       </div>
+      {/* 维护面板（v1.3）：回收站 · 缓存 · 日志导出（K1 / K2 / K3） */}
       <div className="sb-fade-up mt-3 max-w-5xl" style={{ "--sb-i": 2 } as CSSProperties}>
-        <EmptyState title={t("toolbox.moreTitle")} description={t("toolbox.moreDesc")} />
+        <MaintenanceKit />
       </div>
     </div>
   );

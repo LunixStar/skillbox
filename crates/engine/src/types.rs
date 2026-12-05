@@ -61,7 +61,11 @@ pub struct ScanRoot {
 impl ScanRoot {
     /// 中央库或未知来源的根。
     pub fn new(path: impl Into<PathBuf>) -> Self {
-        ScanRoot { path: path.into(), tool_id: None, read_only: false }
+        ScanRoot {
+            path: path.into(),
+            tool_id: None,
+            read_only: false,
+        }
     }
 
     /// 标记为某工具的 skills 根。
@@ -341,7 +345,12 @@ impl Discrepancy {
     /// fix 执行时重新推算差异并按 id 匹配——不信任 doctor 快照（K4）。
     pub fn issue_id(&self) -> IssueId {
         let tool = self.tool_id.as_ref().map(|t| t.0.as_str()).unwrap_or("-");
-        IssueId(format!("{}:{}:{}", self.kind.as_str(), tool, self.path.display()))
+        IssueId(format!(
+            "{}:{}:{}",
+            self.kind.as_str(),
+            tool,
+            self.path.display()
+        ))
     }
 }
 
@@ -420,9 +429,16 @@ pub enum InstallSource {
     /// 本地目录（原地登记 keep-in-place 或复制入库）。
     Local { path: PathBuf },
     /// git 仓库（url + 可选子路径/revision）。
-    Git { url: String, subpath: Option<String>, revision: Option<String> },
+    Git {
+        url: String,
+        subpath: Option<String>,
+        revision: Option<String>,
+    },
     /// 压缩包（zip/tar + 可选子路径）。
-    Archive { path: PathBuf, subpath: Option<String> },
+    Archive {
+        path: PathBuf,
+        subpath: Option<String>,
+    },
 }
 
 /// 入库请求：只写中央库，不碰任何 agent 目录（K5 硬约束）。

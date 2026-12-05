@@ -1,7 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "主窗口默认能力（core:default 即可，Phase 0 无自定义命令）",
+  "description": "主窗口默认能力：core:default + 无边框窗口控制（最小化/最大化/关闭/拖动/最大化状态查询，REVIEW v1.1 #3）",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging",
+    "core:window:allow-is-maximized"
+  ]
 }

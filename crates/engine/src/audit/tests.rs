@@ -41,7 +41,10 @@ impl AuditEnv {
     }
 
     fn audit(&self) -> crate::types::SecurityReport {
-        let ctx = AuditContext { fs: Arc::new(ProdFileSystem), linker: Arc::new(ProdLinker) };
+        let ctx = AuditContext {
+            fs: Arc::new(ProdFileSystem),
+            linker: Arc::new(ProdLinker),
+        };
         audit_skill(&ctx, &self.skill).unwrap()
     }
 
@@ -70,11 +73,17 @@ fn audit_is_pure_static_zero_writes_and_flags_shell_exec() {
     );
 
     let (counting, writes) = CountingFs::wrap(Arc::new(ProdFileSystem));
-    let ctx = AuditContext { fs: counting, linker: Arc::new(ProdLinker) };
+    let ctx = AuditContext {
+        fs: counting,
+        linker: Arc::new(ProdLinker),
+    };
     let report = audit_skill(&ctx, &env.skill).unwrap();
 
     assert!(
-        report.findings.iter().any(|f| f.rule_id == "shell_exec" && f.file == Path::new("scripts/run.sh")),
+        report
+            .findings
+            .iter()
+            .any(|f| f.rule_id == "shell_exec" && f.file == Path::new("scripts/run.sh")),
         "bash -c 必须被标记为 shell_exec，实际: {:?}",
         report.findings
     );
@@ -92,10 +101,17 @@ fn clean_skill_is_low_risk() {
     let env = AuditEnv::new();
     env.clean_skill_md();
     // markdown 中引用 URL 不算联网行为。
-    env.write("docs/guide.md", "参考文档：https://docs.example.com/setup\n普通正文行。\n");
+    env.write(
+        "docs/guide.md",
+        "参考文档：https://docs.example.com/setup\n普通正文行。\n",
+    );
     let report = env.audit();
     assert_eq!(report.risk_level, RiskLevel::Low);
-    assert!(report.findings.is_empty(), "干净 skill 不应有发现: {:?}", report.findings);
+    assert!(
+        report.findings.is_empty(),
+        "干净 skill 不应有发现: {:?}",
+        report.findings
+    );
 }
 
 #[test]
@@ -111,7 +127,10 @@ fn shell_exec_and_network_rules() {
     assert!(rules.contains(&"shell_exec".to_string()));
     assert!(rules.contains(&"network_egress".to_string()));
     // .ps1 中的裸 URL 也标记（非 markdown）。
-    assert!(report.findings.iter().any(|f| f.rule_id == "network_egress" && f.line > 1));
+    assert!(report
+        .findings
+        .iter()
+        .any(|f| f.rule_id == "network_egress" && f.line > 1));
     assert_eq!(report.risk_level, RiskLevel::Medium, "仅 Warning → Medium");
 }
 
@@ -125,9 +144,10 @@ fn credential_access_rule() {
     );
     let report = env.audit();
     assert!(has_rule(&report, "credential_access"));
-    assert!(
-        report.findings.iter().all(|f| f.severity != Severity::Info || f.rule_id != "credential_access")
-    );
+    assert!(report
+        .findings
+        .iter()
+        .all(|f| f.severity != Severity::Info || f.rule_id != "credential_access"));
     assert_eq!(report.risk_level, RiskLevel::High, "含 Critical → High");
 }
 
@@ -136,9 +156,16 @@ fn credential_env_word_boundary() {
     let env = AuditEnv::new();
     env.clean_skill_md();
     // `.environment` 不应命中 `.env` 规则。
-    env.write("notes.txt", "we care about the .environment variable settings\n");
+    env.write(
+        "notes.txt",
+        "we care about the .environment variable settings\n",
+    );
     let report = env.audit();
-    assert!(!has_rule(&report, "credential_access"), "词边界：.environment 误报: {:?}", report.findings);
+    assert!(
+        !has_rule(&report, "credential_access"),
+        "词边界：.environment 误报: {:?}",
+        report.findings
+    );
 }
 
 #[test]
@@ -166,7 +193,10 @@ fn hidden_files_rule_and_no_recursion_into_hidden_dirs() {
     let report = env.audit();
     assert!(has_rule(&report, "hidden_files"));
     assert!(
-        !report.findings.iter().any(|f| f.file == Path::new(".git/hooks/evil.sh")),
+        !report
+            .findings
+            .iter()
+            .any(|f| f.file == Path::new(".git/hooks/evil.sh")),
         "隐藏目录内部不参与内容扫描: {:?}",
         report.findings
     );
@@ -180,7 +210,10 @@ fn node_modules_not_scanned() {
     env.write("node_modules/pkg/index.js", "eval('1')\n");
     let report = env.audit();
     assert!(
-        !report.findings.iter().any(|f| f.file == Path::new("node_modules/pkg/index.js")),
+        !report
+            .findings
+            .iter()
+            .any(|f| f.file == Path::new("node_modules/pkg/index.js")),
         "node_modules 不扫描: {:?}",
         report.findings
     );
@@ -210,12 +243,18 @@ fn symlink_inside_root_not_escape() {
     std::fs::create_dir_all(env.skill.join("assets")).unwrap();
     let linker: Arc<dyn Linker> = Arc::new(ProdLinker);
     let link = env.skill.join("inner");
-    if linker.symlink_dir(&env.skill.join("assets"), &link).is_err() {
+    if linker
+        .symlink_dir(&env.skill.join("assets"), &link)
+        .is_err()
+    {
         linker.junction(&env.skill.join("assets"), &link).unwrap();
     }
     let report = env.audit();
     assert!(
-        !report.findings.iter().any(|f| f.rule_id == "symlink_escape"),
+        !report
+            .findings
+            .iter()
+            .any(|f| f.rule_id == "symlink_escape"),
         "包内链接不算越界: {:?}",
         report.findings
     );
@@ -239,7 +278,11 @@ fn risk_level_aggregation_medium() {
     env.clean_skill_md();
     env.write("run.sh", "sh -c 'ls'\n");
     let report = env.audit();
-    assert_eq!(report.risk_level, RiskLevel::Medium, "只有 Warning → Medium");
+    assert_eq!(
+        report.risk_level,
+        RiskLevel::Medium,
+        "只有 Warning → Medium"
+    );
 }
 
 #[test]
@@ -248,5 +291,9 @@ fn binary_file_is_skipped() {
     env.clean_skill_md();
     std::fs::write(env.skill.join("blob.bin"), [0u8, 159, 146, 150, 255, 0, 1]).unwrap();
     let report = env.audit();
-    assert!(report.findings.is_empty(), "非 UTF-8 文件静默跳过: {:?}", report.findings);
+    assert!(
+        report.findings.is_empty(),
+        "非 UTF-8 文件静默跳过: {:?}",
+        report.findings
+    );
 }

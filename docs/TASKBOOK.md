@@ -542,3 +542,48 @@ updates   : check / apply
 1. **engine 不许碰 Tauri**。它要能脱离 GUI 完整测试，这是底层不崩的前提。
 2. **磁盘是真相**。任何从 DB 直接读出来展示给用户看的状态，都是 bug 的来源。
 3. **先签约、后实现**（Phase 0 的 `todo!()` 不是偷懒，是先把边界钉死）。功能不够可以后加，架构歪了要推倒重来。
+
+---
+
+## 15. 修订记录（版本化约束变更，只追加不改写）
+
+### v1.3（2026-11-20）：§8 IPC 命令面上限 32 → 36
+
+- **变更**：§8 的命令数上限由 ≤ 32 调整为 ≤ 36。
+- **原因**：v1.3 补全欠账（REVIEW 零记忆复审 C.1 / K4：`skill_tags` 表有读无写）
+  需要新增 2 个命令：
+  - `library_tags_list` —— 列出全部 (skill, tag) 行（`skill_tags` 表只读面）；
+  - `library_tags_set` —— 整组替换某 skill 的标签（支持 `dry_run`，§8 写命令硬约束不变）。
+- **计数**：32 + 2 = 34 / 36（预留 2 个槽位给 v1.4）。
+- **不变项**：既有硬约束（`Serialize` + camelCase、写操作 `dry_run`、
+  `open_path` 路径 id 白名单）对新增命令同样生效；`skill_tags` 表在
+  v1 schema（§3.2）已存在，无 schema 变更。
+
+### v1.4（2026-11-20）：§3.2 SQLite 表配额 6 → 7（`presets` 启用第 7 张表）
+
+- **变更**：§3.2 的 SQLite 表数上限保持 ≤ 7 不变，v1.4 启用第 7 张配额
+  `presets`（REVIEW C.2 #6 预设功能的数据层）：
+  `presets(name TEXT PRIMARY KEY, skill_ids TEXT NOT NULL /* JSON 数组 */, created_at, updated_at)`。
+- **原因**：预设 = 「批量部署意图的命名存储」，`skill_tags` 的 `preset:` 前缀
+  承载方案语义混杂（REVIEW 已评估不推荐）；独立表配额尚余 1。
+- **计数**：7 / 7（配额用满，此后任何新表都需新的 §15 修订）。
+- **不变项**：`skillbox.db` 禁存 skill 正文 / 密钥约束不变；migration 框架
+  append-only（`migrate_v1_to_v2`，已发布的 v0→v1 迁移不动）。
+
+### v1.4（2026-11-20）：§8 IPC 命令面 34 → 36（配额用满）
+
+- **变更**：新增 2 个命令（REVIEW C.2 #6 / C.4 建议的合并式 CRUD）：
+  - `presets_list` —— 列出全部预设（name + skillIds + 时间戳）；
+  - `presets_mut` —— 单命令合并写（`action: upsert | delete` + `dry_run`）。
+- **计数**：34 + 2 = **36 / 36（配额用满）**，此后任何新命令都需新的 §15 修订。
+- **不变项**：写操作 `dry_run` 硬约束对 `presets_mut` 生效；预设的应用
+  （apply preset）复用既有 `deploy_apply`（前端逐 skill 循环），零新增命令。
+
+### v1.3（2026-11-20）：§9.4 日志导出保存位置的落地口径
+
+- **原文**：「保存到用户选择位置」。
+- **落地**：保存到 `~/.skillbox/logs/skillbox-log-<ts>.zip`，导出后前端调用
+  既有 `system_open_path("logs")` 在文件管理器中打开 logs 目录。
+- **原因**：v1 引入文件保存对话框需新增 tauri-plugin-dialog（前端运行时
+  依赖 +1，触碰 §0.4 简洁性红线）；logs 目录本身就是用户可发现的固定位置。
+- **不变项**：zip 内容仍为 `logs/` 全部文本日志 + 最近 500 条 `audit_log`。

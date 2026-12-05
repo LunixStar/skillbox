@@ -45,7 +45,9 @@ impl ScanCache for DbScanCache {
         let key = path.to_string_lossy().into_owned();
         let mut stmt = self.conn.prepare_cached(SQL_GET).map_err(db_err)?;
         let row: Option<(String, i64)> = stmt
-            .query_row([&key], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
+            .query_row([&key], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+            })
             .optional()
             .map_err(db_err)?;
         drop(stmt);
@@ -77,13 +79,17 @@ impl ScanCache for DbScanCache {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
     use skillbox_domain::ScanFingerprint;
+    use std::path::PathBuf;
 
     fn sample(path: &str, name: &str, last_seen: i64) -> CachedScanEntry {
         CachedScanEntry {
             path: PathBuf::from(path),
-            fingerprint: ScanFingerprint { mtime_ms: 1, size: 2, child_count: 3 },
+            fingerprint: ScanFingerprint {
+                mtime_ms: 1,
+                size: 2,
+                child_count: 3,
+            },
             name: Some(name.into()),
             description: Some("描述".into()),
             last_seen_ms: last_seen,

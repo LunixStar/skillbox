@@ -11,6 +11,7 @@ skillbox-domain = { workspace = true }
 skillbox-ports = { workspace = true }
 skillbox-adapters = { workspace = true }
 skillbox-store = { workspace = true }
+zip = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

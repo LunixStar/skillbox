@@ -18,7 +18,11 @@ pub fn doctor_run(
     tools: Option<Vec<String>>,
     min_severity: Option<Severity>,
 ) -> AppResult<DoctorReport> {
-    let ctx = health_context(state.health_inputs()?, &PathScope::current(), &ToolOverrides::new());
+    let ctx = health_context(
+        state.health_inputs()?,
+        &PathScope::current(),
+        &ToolOverrides::new(),
+    );
     let opts = DoctorOpts {
         ctx,
         tools: tools.map(|ts| ts.into_iter().map(ToolId).collect()),
@@ -39,15 +43,27 @@ pub fn doctor_fix(
     if items.is_empty() {
         return Err(AppError::invalid_input("至少选择一个要修复的问题 id"));
     }
-    let ctx = health_context(state.health_inputs()?, &PathScope::current(), &ToolOverrides::new());
+    let ctx = health_context(
+        state.health_inputs()?,
+        &PathScope::current(),
+        &ToolOverrides::new(),
+    );
     let req = FixRequest {
-        items: items.into_iter().map(IssueId).collect(),
-        policy: if confirmed { ReplacePolicy::UserConfirmed } else { ReplacePolicy::NoClobber },
+        items: items.clone().into_iter().map(IssueId).collect(),
+        policy: if confirmed {
+            ReplacePolicy::UserConfirmed
+        } else {
+            ReplacePolicy::NoClobber
+        },
         ctx,
         trash_root: state.trash_root.clone(),
         index_store: Some(state.index_store.clone()),
         watcher: None,
         dry_run,
     };
-    fix(req)
+    let report = fix(req)?;
+    if !dry_run {
+        state.log_event("fix", "doctor", &format!("修复 {} 项", items.len()));
+    }
+    Ok(report)
 }

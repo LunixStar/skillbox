@@ -35,6 +35,8 @@ tauri = { version = "2" }
 tauri-build = { version = "2" }
 # 系统默认程序打开（ShellExecuteW 语义，修复 Win11 下 explorer.exe spawn 不弹窗）
 tauri-plugin-opener = "2"
+# 日志导出 zip 打包（engine 层，default-features=false 控制依赖面与体积）
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 # 内部 crate（依赖方向：app → ipc → engine → {adapters, store, ports} → domain）
 skillbox-domain = { path = "crates/domain" }

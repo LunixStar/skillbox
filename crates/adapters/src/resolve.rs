@@ -204,7 +204,10 @@ impl ToolAdapter {
         if let Some(dirs) = overrides.global_skills_dirs(&id) {
             return dirs
                 .iter()
-                .map(|path| ResolvedScanDir { path: path.clone(), kind: ScanDirKind::Deployable })
+                .map(|path| ResolvedScanDir {
+                    path: path.clone(),
+                    kind: ScanDirKind::Deployable,
+                })
                 .collect();
         }
         let mut resolved = Vec::new();
@@ -212,8 +215,10 @@ impl ToolAdapter {
         for rel in self.global_skills_dirs {
             for path in scope.resolve_candidates(rel) {
                 if seen.insert(path.clone()) {
-                    resolved
-                        .push(ResolvedScanDir { path, kind: ScanDirKind::Deployable });
+                    resolved.push(ResolvedScanDir {
+                        path,
+                        kind: ScanDirKind::Deployable,
+                    });
                 }
             }
         }
@@ -228,7 +233,10 @@ impl ToolAdapter {
         for rel in self.extra_scan_dirs {
             for path in scope.resolve_candidates(rel) {
                 if seen.insert(path.clone()) {
-                    resolved.push(ResolvedScanDir { path, kind: ScanDirKind::ReadOnly });
+                    resolved.push(ResolvedScanDir {
+                        path,
+                        kind: ScanDirKind::ReadOnly,
+                    });
                 }
             }
         }
@@ -275,7 +283,9 @@ impl ToolAdapter {
         if overrides.is_overridden(&self.tool_id()) {
             return true;
         }
-        self.resolve_detect_paths(scope, overrides).iter().any(|p| exists(p))
+        self.resolve_detect_paths(scope, overrides)
+            .iter()
+            .any(|p| exists(p))
     }
 }
 
@@ -292,7 +302,10 @@ mod tests {
     /// Linux 默认 XDG 情形：config 根 = home/.config（`dirs::config_dir()`
     /// 在未设 `XDG_CONFIG_HOME` 时的值）。
     fn scope_default_xdg() -> PathScope {
-        PathScope::new(PathBuf::from("/home/tester"), PathBuf::from("/home/tester/.config"))
+        PathScope::new(
+            PathBuf::from("/home/tester"),
+            PathBuf::from("/home/tester/.config"),
+        )
     }
 
     /// `XDG_CONFIG_HOME` 覆写情形：config 根独立于 home。
@@ -314,7 +327,10 @@ mod tests {
         assert_eq!(dirs.len(), 1);
         assert_eq!(
             dirs[0].path,
-            PathBuf::from("/home/tester").join(".config").join("opencode").join("skills")
+            PathBuf::from("/home/tester")
+                .join(".config")
+                .join("opencode")
+                .join("skills")
         );
         assert!(!dirs[0].read_only());
     }
@@ -328,18 +344,30 @@ mod tests {
         assert_eq!(dirs.len(), 2);
         assert_eq!(
             dirs[0].path,
-            PathBuf::from("/home/tester").join(".config").join("opencode").join("skills")
+            PathBuf::from("/home/tester")
+                .join(".config")
+                .join("opencode")
+                .join("skills")
         );
-        assert_eq!(dirs[1].path, PathBuf::from("/data/xdg").join("opencode").join("skills"));
+        assert_eq!(
+            dirs[1].path,
+            PathBuf::from("/data/xdg").join("opencode").join("skills")
+        );
         // Zed 同样走 .config/ 前缀（双候选）
         let zed = table::find("zed").unwrap();
         let dirs = zed.resolve_global_skills_dirs(&scope, &no_overrides());
         assert_eq!(dirs.len(), 2);
         assert_eq!(
             dirs[0].path,
-            PathBuf::from("/home/tester").join(".config").join("zed").join("skills")
+            PathBuf::from("/home/tester")
+                .join(".config")
+                .join("zed")
+                .join("skills")
         );
-        assert_eq!(dirs[1].path, PathBuf::from("/data/xdg").join("zed").join("skills"));
+        assert_eq!(
+            dirs[1].path,
+            PathBuf::from("/data/xdg").join("zed").join("skills")
+        );
     }
 
     /// `.config/` 条目默认 XDG 下字面候选与配置根重合：必须去重为单候选。
@@ -351,7 +379,10 @@ mod tests {
         assert_eq!(dirs.len(), 1);
         assert_eq!(
             dirs[0].path,
-            PathBuf::from("/home/tester").join(".config").join("goose").join("skills")
+            PathBuf::from("/home/tester")
+                .join(".config")
+                .join("goose")
+                .join("skills")
         );
     }
 
@@ -363,17 +394,13 @@ mod tests {
         // 字面布局（config 根指向别处）：字面候选存在即已安装。
         let literal_scope = scope_custom_xdg();
         let goose = table::find("goose").unwrap();
-        assert!(
-            goose.is_installed(&literal_scope, &no_overrides(), |p| {
-                p == &home.join(".config").join("goose")
-            })
-        );
+        assert!(goose.is_installed(&literal_scope, &no_overrides(), |p| {
+            p == home.join(".config").join("goose")
+        }));
         // 平台配置根布局：配置根候选存在即已安装。
-        assert!(
-            goose.is_installed(&literal_scope, &no_overrides(), |p| {
-                p == &PathBuf::from("/data/xdg").join("goose")
-            })
-        );
+        assert!(goose.is_installed(&literal_scope, &no_overrides(), |p| {
+            p == PathBuf::from("/data/xdg").join("goose")
+        }));
     }
 
     /// 部署目录取首个存在的候选；全部不存在时回落字面候选（第一）。
@@ -383,7 +410,10 @@ mod tests {
         let goose = table::find("goose").unwrap();
         let dirs = goose.resolve_global_skills_dirs(&scope, &no_overrides());
         // 字面候选在先
-        assert_eq!(dirs[0].path, PathBuf::from("/home/tester/.config/goose/skills"));
+        assert_eq!(
+            dirs[0].path,
+            PathBuf::from("/home/tester/.config/goose/skills")
+        );
         assert_eq!(dirs[1].path, PathBuf::from("/data/xdg/goose/skills"));
     }
 
@@ -392,20 +422,28 @@ mod tests {
         let scope = scope_default_xdg();
         let claude = table::find("claude_code").unwrap();
         let dirs = claude.resolve_global_skills_dirs(&scope, &no_overrides());
-        assert_eq!(dirs[0].path, PathBuf::from("/home/tester").join(".claude").join("skills"));
+        assert_eq!(
+            dirs[0].path,
+            PathBuf::from("/home/tester").join(".claude").join("skills")
+        );
 
         // Kimi 的 `.kimi-code/skills` 无 .config/ 前缀：三平台均相对 home。
         let kimi = table::find("kimi").unwrap();
         let dirs = kimi.resolve_global_skills_dirs(&scope, &no_overrides());
         assert_eq!(
             dirs[0].path,
-            PathBuf::from("/home/tester").join(".kimi-code").join("skills")
+            PathBuf::from("/home/tester")
+                .join(".kimi-code")
+                .join("skills")
         );
 
         // Cline 采用 agents 标准共享根 `~/.agents/skills`：同样相对 home。
         let cline = table::find("cline").unwrap();
         let dirs = cline.resolve_global_skills_dirs(&scope, &no_overrides());
-        assert_eq!(dirs[0].path, PathBuf::from("/home/tester").join(".agents").join("skills"));
+        assert_eq!(
+            dirs[0].path,
+            PathBuf::from("/home/tester").join(".agents").join("skills")
+        );
     }
 
     // --- 要求 4/5：覆写优先于默认路径；覆写即视为已安装 ---
@@ -423,7 +461,10 @@ mod tests {
         assert_eq!(dirs[0].path, custom);
         // 未覆写时仍是默认路径
         let dirs = claude.resolve_global_skills_dirs(&scope, &no_overrides());
-        assert_eq!(dirs[0].path, PathBuf::from("/home/tester").join(".claude").join("skills"));
+        assert_eq!(
+            dirs[0].path,
+            PathBuf::from("/home/tester").join(".claude").join("skills")
+        );
     }
 
     #[test]
@@ -458,7 +499,10 @@ mod tests {
         // 覆写后替换默认
         let mut overrides = ToolOverrides::new();
         overrides.override_detect_paths(ToolId("claude_code".into()), vec![PathBuf::from("/d")]);
-        assert_eq!(claude.resolve_detect_paths(&scope, &overrides), vec![PathBuf::from("/d")]);
+        assert_eq!(
+            claude.resolve_detect_paths(&scope, &overrides),
+            vec![PathBuf::from("/d")]
+        );
     }
 
     // --- 要求 5：is_installed 探测语义 ---
@@ -506,7 +550,10 @@ mod tests {
             .filter(|a| a.available_on(PlatformMask::WINDOWS))
             .map(|a| a.id)
             .collect();
-        assert!(!on_windows.contains(&"amp"), "Amp 无原生 Windows 版，必须被过滤");
+        assert!(
+            !on_windows.contains(&"amp"),
+            "Amp 无原生 Windows 版，必须被过滤"
+        );
         assert!(on_windows.contains(&"claude_code"));
     }
 
@@ -543,7 +590,10 @@ mod tests {
         let cursor = table::find("cursor").unwrap();
         let extras = cursor.resolve_extra_scan_dirs(&scope);
         assert!(!extras.is_empty());
-        assert!(extras.iter().all(ResolvedScanDir::read_only), "extra_scan_dirs 必须全部 ReadOnly");
+        assert!(
+            extras.iter().all(ResolvedScanDir::read_only),
+            "extra_scan_dirs 必须全部 ReadOnly"
+        );
 
         let claude = table::find("claude_code").unwrap();
         let extras = claude.resolve_extra_scan_dirs(&scope);
@@ -560,7 +610,10 @@ mod tests {
 
     #[test]
     fn read_only_scan_dir_serializes_camel_case() {
-        let dir = ResolvedScanDir { path: PathBuf::from("/x"), kind: ScanDirKind::ReadOnly };
+        let dir = ResolvedScanDir {
+            path: PathBuf::from("/x"),
+            kind: ScanDirKind::ReadOnly,
+        };
         let json = serde_json::to_value(&dir).unwrap();
         assert_eq!(json.get("kind"), Some(&serde_json::json!("readOnly")));
         assert_eq!(json.get("path"), Some(&serde_json::json!("/x")));
@@ -598,7 +651,15 @@ mod tests {
         let trae = table::find("trae").unwrap();
         let dirs = trae.resolve_global_skills_dirs(&scope, &no_overrides());
         assert_eq!(dirs.len(), 2);
-        assert_eq!(dirs[0].path, PathBuf::from("/home/tester").join(".trae").join("skills"));
-        assert_eq!(dirs[1].path, PathBuf::from("/home/tester").join(".trae-cn").join("skills"));
+        assert_eq!(
+            dirs[0].path,
+            PathBuf::from("/home/tester").join(".trae").join("skills")
+        );
+        assert_eq!(
+            dirs[1].path,
+            PathBuf::from("/home/tester")
+                .join(".trae-cn")
+                .join("skills")
+        );
     }
 }

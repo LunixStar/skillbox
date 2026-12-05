@@ -106,7 +106,11 @@ pub fn doctor(opts: DoctorOpts) -> AppResult<DoctorReport> {
         .filter(|d| opts.min_severity.is_none_or(|m| d.severity >= m))
         .map(|d| {
             let id = d.issue_id();
-            DoctorIssue { id, severity: d.severity, discrepancy: d }
+            DoctorIssue {
+                id,
+                severity: d.severity,
+                discrepancy: d,
+            }
         })
         .collect();
     // checked_tools = 实际检查的工具（`tools` 过滤后的目标列表，排序去重）。
@@ -128,10 +132,17 @@ pub fn doctor(opts: DoctorOpts) -> AppResult<DoctorReport> {
 
 /// 按 `tools` 过滤索引记录（skills 永远保留——跨工具比对需要正本表）。
 fn filter_index(index: &IndexView, tools: Option<&[ToolId]>) -> IndexView {
-    let Some(tools) = tools else { return index.clone() };
+    let Some(tools) = tools else {
+        return index.clone();
+    };
     IndexView {
         skills: index.skills.clone(),
-        records: index.records.iter().filter(|r| tools.contains(&r.tool_id)).cloned().collect(),
+        records: index
+            .records
+            .iter()
+            .filter(|r| tools.contains(&r.tool_id))
+            .cloned()
+            .collect(),
     }
 }
 
@@ -150,7 +161,10 @@ pub(crate) fn inspect_disk(ctx: &HealthContext, tools: Option<&[ToolId]>) -> App
         .skills
         .iter()
         .map(|s| {
-            let canon = ctx.fs.canonicalize(&s.canonical_path).unwrap_or_else(|_| s.canonical_path.clone());
+            let canon = ctx
+                .fs
+                .canonicalize(&s.canonical_path)
+                .unwrap_or_else(|_| s.canonical_path.clone());
             (canon, s.id)
         })
         .collect();
@@ -231,8 +245,12 @@ fn inspect_entry(
                 size: children.iter().map(|c| c.len).sum(),
                 child_count: children.len() as u32,
             });
-            entry.content_hash =
-                hash_dir(ctx.fs.as_ref(), ctx.linker.as_ref(), ctx.hasher.as_ref(), path);
+            entry.content_hash = hash_dir(
+                ctx.fs.as_ref(),
+                ctx.linker.as_ref(),
+                ctx.hasher.as_ref(),
+                path,
+            );
         }
         EntryKind::Symlink => {
             entry.link_target = ctx.linker.read_link(path).ok();
@@ -317,7 +335,10 @@ fn hash_dir_inner(
                 hash_dir_inner(fs, linker, hasher, &child, &rel, lines)?;
             }
             EntryKind::Symlink | EntryKind::Other => {
-                let len = linker.read_link(&child).map(|t| t.as_os_str().len()).unwrap_or(0);
+                let len = linker
+                    .read_link(&child)
+                    .map(|t| t.as_os_str().len())
+                    .unwrap_or(0);
                 lines.push(format!("{rel}|{:?}|{len}", meta.kind));
             }
         }

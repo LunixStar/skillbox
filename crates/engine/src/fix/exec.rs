@@ -8,7 +8,9 @@ use std::path::Path;
 use skillbox_domain::{AppResult, ErrorKind, ReplacePolicy, SkillId, SyncMode, ToolId};
 use skillbox_ports::{EntryKind, LinkKind};
 
-use crate::deploy::write::{cleanup_tmp, fresh_tmp, move_to_trash, stage_copy, stage_link, MuteGuard};
+use crate::deploy::write::{
+    cleanup_tmp, fresh_tmp, move_to_trash, stage_copy, stage_link, MuteGuard,
+};
 use crate::deploy::{deploy, DeployRequest, DeployTarget};
 use crate::doctor::hash_dir;
 use crate::scan::{parse_frontmatter_head, SKILL_FILE, SKILL_HEAD_LIMIT};
@@ -65,12 +67,16 @@ pub(super) fn execute_item(req: &FixRequest<'_>, d: &Discrepancy) -> FixOutcome 
 /// 再登记索引。仅 `UserConfirmed` 后可达（confirm_gate）。
 fn adopt(req: &FixRequest<'_>, d: &Discrepancy) -> FixOutcome {
     let Some(store) = req.index_store.as_ref() else {
-        return FixOutcome::Skipped { reason: "收编需要索引登记（index_store 未提供）".to_string() };
+        return FixOutcome::Skipped {
+            reason: "收编需要索引登记（index_store 未提供）".to_string(),
+        };
     };
     let fs = req.ctx.fs.as_ref();
     // 执行期复查：仍必须是真实目录（TOCTOU）。
     let Ok(meta) = fs.symlink_metadata(&d.path) else {
-        return FixOutcome::Skipped { reason: "state_changed：目标已不存在".to_string() };
+        return FixOutcome::Skipped {
+            reason: "state_changed：目标已不存在".to_string(),
+        };
     };
     if meta.kind != EntryKind::Dir {
         return FixOutcome::Skipped {
@@ -80,7 +86,11 @@ fn adopt(req: &FixRequest<'_>, d: &Discrepancy) -> FixOutcome {
     // 读 SKILL.md 头部解析 frontmatter（§7 约束 1：截断 8 KB）。
     let head = match fs.read_head(&d.path.join(SKILL_FILE), SKILL_HEAD_LIMIT) {
         Ok(bytes) => bytes,
-        Err(e) => return FixOutcome::Failed { reason: format!("无法读取 SKILL.md: {e}") },
+        Err(e) => {
+            return FixOutcome::Failed {
+                reason: format!("无法读取 SKILL.md: {e}"),
+            }
+        }
     };
     let (fm_name, description) = parse_frontmatter_head(&head);
     let dir_name = d
@@ -104,11 +114,15 @@ fn adopt(req: &FixRequest<'_>, d: &Discrepancy) -> FixOutcome {
 
     let _mute = MuteGuard::new(req.watcher.as_ref());
     if let Err(e) = fs.create_dir_all(&req.ctx.central_root) {
-        return FixOutcome::Failed { reason: format!("创建中央库目录失败: {e}") };
+        return FixOutcome::Failed {
+            reason: format!("创建中央库目录失败: {e}"),
+        };
     }
     // 阶段一：整体搬入中央库（同卷 rename；失败零写入）。
     if let Err(e) = fs.rename(&d.path, &dest) {
-        return FixOutcome::Failed { reason: format!("移入中央库失败（原目录未动）: {e}") };
+        return FixOutcome::Failed {
+            reason: format!("移入中央库失败（原目录未动）: {e}"),
+        };
     }
     // 阶段二：原位重建（链接优先，回退 tracked copy）。
     let tmp = match fresh_tmp(fs, req.ctx.clock.as_ref(), &d.path) {
@@ -132,8 +146,7 @@ fn adopt(req: &FixRequest<'_>, d: &Discrepancy) -> FixOutcome {
 
     // 阶段三：登记索引。磁盘已收编；登记失败保留磁盘成果（磁盘优先，K4），
     // 报 Failed 让 doctor 下轮提示补登记。
-    let content_hash =
-        hash_dir(fs, req.ctx.linker.as_ref(), req.ctx.hasher.as_ref(), &dest);
+    let content_hash = hash_dir(fs, req.ctx.linker.as_ref(), req.ctx.hasher.as_ref(), &dest);
     let skill_id = match store.insert_skill(
         &name,
         description.as_deref().unwrap_or(""),
@@ -152,15 +165,26 @@ fn adopt(req: &FixRequest<'_>, d: &Discrepancy) -> FixOutcome {
         Ok(t) => t,
         Err(o) => return o,
     };
-    let source_hash = if mode == SyncMode::Copy { content_hash.as_deref() } else { None };
+    let source_hash = if mode == SyncMode::Copy {
+        content_hash.as_deref()
+    } else {
+        None
+    };
     if let Err(e) = store.upsert_target(skill_id, &tool, &d.path, mode, source_hash) {
-        return FixOutcome::Failed { reason: format!("磁盘已收编，但部署记录登记失败: {e}") };
+        return FixOutcome::Failed {
+            reason: format!("磁盘已收编，但部署记录登记失败: {e}"),
+        };
     }
     FixOutcome::Applied
 }
 
 /// adopt 失败回滚：收编目录搬回原位；原位被占用则留在中央库并说明。
-fn rollback_adopt(req: &FixRequest<'_>, dest: &Path, original: &Path, reason: String) -> FixOutcome {
+fn rollback_adopt(
+    req: &FixRequest<'_>,
+    dest: &Path,
+    original: &Path,
+    reason: String,
+) -> FixOutcome {
     let fs = req.ctx.fs.as_ref();
     let mut out = reason;
     if fs.exists(original) {
@@ -184,18 +208,26 @@ fn rollback_adopt(req: &FixRequest<'_>, dest: &Path, original: &Path, reason: St
 /// 向 Absent 部署（窗口内出现真实内容会被拒绝）→ 刷新记录。
 fn rebuild_link(req: &FixRequest<'_>, d: &Discrepancy) -> FixOutcome {
     let Some(skill_id) = d.skill_id else {
-        return FixOutcome::Skipped { reason: "无法定位对应正本（差异缺少 skill_id）".to_string() };
+        return FixOutcome::Skipped {
+            reason: "无法定位对应正本（差异缺少 skill_id）".to_string(),
+        };
     };
     let Some(skill) = find_skill(&req.ctx.index, skill_id) else {
-        return FixOutcome::Skipped { reason: "索引中无该 skill，无法重建".to_string() };
+        return FixOutcome::Skipped {
+            reason: "索引中无该 skill，无法重建".to_string(),
+        };
     };
     let fs = req.ctx.fs.as_ref();
     // 执行期复查：仍必须是悬空链接（TOCTOU）。
     let Ok(kind) = req.ctx.linker.link_kind(&d.path) else {
-        return FixOutcome::Skipped { reason: "state_changed：无法判定链接状态".to_string() };
+        return FixOutcome::Skipped {
+            reason: "state_changed：无法判定链接状态".to_string(),
+        };
     };
     if !matches!(kind, LinkKind::Symlink | LinkKind::Junction) || fs.exists(&d.path) {
-        return FixOutcome::Skipped { reason: "state_changed：目标已不是悬空链接".to_string() };
+        return FixOutcome::Skipped {
+            reason: "state_changed：目标已不是悬空链接".to_string(),
+        };
     }
     // 正本必须存在，否则不碰悬空链接（宁可留给人工处理）。
     if !fs.exists(&skill.canonical_path) {
@@ -214,13 +246,19 @@ fn rebuild_link(req: &FixRequest<'_>, d: &Discrepancy) -> FixOutcome {
     {
         let _mute = MuteGuard::new(req.watcher.as_ref());
         if let Err(e) = move_to_trash(fs, req.ctx.clock.as_ref(), &req.trash_root, &d.path) {
-            return FixOutcome::Failed { reason: format!("悬空链接移入 trash 失败（未动）: {e}") };
+            return FixOutcome::Failed {
+                reason: format!("悬空链接移入 trash 失败（未动）: {e}"),
+            };
         }
     }
     let report = deploy(DeployRequest {
         skill_id,
         source: skill.canonical_path.clone(),
-        targets: vec![DeployTarget { tool_id: tool, path: d.path.clone(), mode: SyncMode::Symlink }],
+        targets: vec![DeployTarget {
+            tool_id: tool,
+            path: d.path.clone(),
+            mode: SyncMode::Symlink,
+        }],
         // NoClobber：重建窗口内出现的任何真实内容（RealDir/RealFile/外链）
         // 都会被拒绝——不与用户数据竞争。
         policy: ReplacePolicy::NoClobber,
@@ -242,32 +280,46 @@ fn rebuild_link(req: &FixRequest<'_>, d: &Discrepancy) -> FixOutcome {
 fn remove_link_to_trash(req: &FixRequest<'_>, d: &Discrepancy, must_be_broken: bool) -> FixOutcome {
     let fs = req.ctx.fs.as_ref();
     let Ok(kind) = req.ctx.linker.link_kind(&d.path) else {
-        return FixOutcome::Skipped { reason: "state_changed：无法判定链接状态".to_string() };
+        return FixOutcome::Skipped {
+            reason: "state_changed：无法判定链接状态".to_string(),
+        };
     };
     if matches!(kind, LinkKind::NotALink) {
-        return FixOutcome::Skipped { reason: "state_changed：目标已不是链接".to_string() };
+        return FixOutcome::Skipped {
+            reason: "state_changed：目标已不是链接".to_string(),
+        };
     }
     let broken = !fs.exists(&d.path);
     if broken != must_be_broken {
-        return FixOutcome::Skipped { reason: "state_changed：链接状态已变化".to_string() };
+        return FixOutcome::Skipped {
+            reason: "state_changed：链接状态已变化".to_string(),
+        };
     }
     let _mute = MuteGuard::new(req.watcher.as_ref());
     match move_to_trash(fs, req.ctx.clock.as_ref(), &req.trash_root, &d.path) {
         Ok(_) => FixOutcome::Applied,
-        Err(e) => FixOutcome::Failed { reason: format!("移入 trash 失败: {e}") },
+        Err(e) => FixOutcome::Failed {
+            reason: format!("移入 trash 失败: {e}"),
+        },
     }
 }
 
 /// MissingTarget：按记录模式重新部署（策略随请求）。
 fn redeploy(req: &FixRequest<'_>, d: &Discrepancy) -> FixOutcome {
     let Some(skill_id) = d.skill_id else {
-        return FixOutcome::Failed { reason: "内部错误：MissingTarget 缺少 skill_id".to_string() };
+        return FixOutcome::Failed {
+            reason: "内部错误：MissingTarget 缺少 skill_id".to_string(),
+        };
     };
     let Some(skill) = find_skill(&req.ctx.index, skill_id) else {
-        return FixOutcome::Failed { reason: "索引中无该 skill，无法重新部署".to_string() };
+        return FixOutcome::Failed {
+            reason: "索引中无该 skill，无法重新部署".to_string(),
+        };
     };
     let Some(record) = find_record(&req.ctx.index, d) else {
-        return FixOutcome::Failed { reason: "索引中无该部署记录，无法重新部署".to_string() };
+        return FixOutcome::Failed {
+            reason: "索引中无该部署记录，无法重新部署".to_string(),
+        };
     };
     // copy 模式部署后必须刷新 source_hash；无索引存储时提前跳过（零写入）。
     if record.mode == SyncMode::Copy && req.index_store.is_none() {
@@ -282,7 +334,11 @@ fn redeploy(req: &FixRequest<'_>, d: &Discrepancy) -> FixOutcome {
     let report = deploy(DeployRequest {
         skill_id,
         source: skill.canonical_path.clone(),
-        targets: vec![DeployTarget { tool_id: tool, path: d.path.clone(), mode: record.mode }],
+        targets: vec![DeployTarget {
+            tool_id: tool,
+            path: d.path.clone(),
+            mode: record.mode,
+        }],
         policy: req.policy.clone(),
         trash_root: req.trash_root.clone(),
         fs: req.ctx.fs.clone(),
@@ -300,7 +356,9 @@ fn redeploy(req: &FixRequest<'_>, d: &Discrepancy) -> FixOutcome {
 /// UnrecordedDeployment：补登记 target 记录（不动磁盘）。
 fn register_record(req: &FixRequest<'_>, d: &Discrepancy) -> FixOutcome {
     let Some(store) = req.index_store.as_ref() else {
-        return FixOutcome::Skipped { reason: "补登记需要索引存储（index_store 未提供）".to_string() };
+        return FixOutcome::Skipped {
+            reason: "补登记需要索引存储（index_store 未提供）".to_string(),
+        };
     };
     let Some(skill_id) = d.skill_id else {
         return FixOutcome::Skipped {
@@ -309,10 +367,14 @@ fn register_record(req: &FixRequest<'_>, d: &Discrepancy) -> FixOutcome {
     };
     // 执行期复查：仍是链接（TOCTOU）。
     let Ok(kind) = req.ctx.linker.link_kind(&d.path) else {
-        return FixOutcome::Skipped { reason: "state_changed：无法判定链接状态".to_string() };
+        return FixOutcome::Skipped {
+            reason: "state_changed：无法判定链接状态".to_string(),
+        };
     };
     if !matches!(kind, LinkKind::Symlink | LinkKind::Junction) {
-        return FixOutcome::Skipped { reason: "state_changed：目标已不是链接".to_string() };
+        return FixOutcome::Skipped {
+            reason: "state_changed：目标已不是链接".to_string(),
+        };
     }
     let tool = match tool_of(d) {
         Ok(t) => t,
@@ -320,20 +382,28 @@ fn register_record(req: &FixRequest<'_>, d: &Discrepancy) -> FixOutcome {
     };
     match store.upsert_target(skill_id, &tool, &d.path, SyncMode::Symlink, None) {
         Ok(()) => FixOutcome::Applied,
-        Err(e) => FixOutcome::Failed { reason: format!("补登记失败: {e}") },
+        Err(e) => FixOutcome::Failed {
+            reason: format!("补登记失败: {e}"),
+        },
     }
 }
 
 /// CopyDrift：从正本更新副本（仅 UserConfirmed 后可达）+ 刷新 source_hash。
 fn update_copy(req: &FixRequest<'_>, d: &Discrepancy) -> FixOutcome {
     let Some(skill_id) = d.skill_id else {
-        return FixOutcome::Failed { reason: "内部错误：CopyDrift 缺少 skill_id".to_string() };
+        return FixOutcome::Failed {
+            reason: "内部错误：CopyDrift 缺少 skill_id".to_string(),
+        };
     };
     let Some(skill) = find_skill(&req.ctx.index, skill_id) else {
-        return FixOutcome::Failed { reason: "索引中无该 skill，无法更新副本".to_string() };
+        return FixOutcome::Failed {
+            reason: "索引中无该 skill，无法更新副本".to_string(),
+        };
     };
     let Some(record) = find_record(&req.ctx.index, d) else {
-        return FixOutcome::Failed { reason: "索引中无该部署记录，无法更新副本".to_string() };
+        return FixOutcome::Failed {
+            reason: "索引中无该部署记录，无法更新副本".to_string(),
+        };
     };
     let tool = match tool_of(d) {
         Ok(t) => t,
@@ -342,7 +412,11 @@ fn update_copy(req: &FixRequest<'_>, d: &Discrepancy) -> FixOutcome {
     let report = deploy(DeployRequest {
         skill_id,
         source: skill.canonical_path.clone(),
-        targets: vec![DeployTarget { tool_id: tool, path: d.path.clone(), mode: record.mode }],
+        targets: vec![DeployTarget {
+            tool_id: tool,
+            path: d.path.clone(),
+            mode: record.mode,
+        }],
         // confirm_gate 后必为 UserConfirmed（授权覆盖当前副本目录）。
         policy: req.policy.clone(),
         trash_root: req.trash_root.clone(),
@@ -363,8 +437,8 @@ fn update_copy(req: &FixRequest<'_>, d: &Discrepancy) -> FixOutcome {
 // ---------------------------------------------------------------------------
 
 fn tool_of(d: &Discrepancy) -> Result<ToolId, FixOutcome> {
-    d.tool_id.clone().ok_or_else(|| {
-        FixOutcome::Failed { reason: "内部错误：该差异缺少 tool_id".to_string() }
+    d.tool_id.clone().ok_or_else(|| FixOutcome::Failed {
+        reason: "内部错误：该差异缺少 tool_id".to_string(),
     })
 }
 
@@ -394,7 +468,12 @@ fn map_deploy(report: AppResult<DeployReport>) -> (FixOutcome, Option<SyncMode>)
                 }
                 ToolDeployOutcome::Failed { reason } => (FixOutcome::Failed { reason }, None),
             },
-            None => (FixOutcome::Failed { reason: "部署报告为空（内部错误）".to_string() }, None),
+            None => (
+                FixOutcome::Failed {
+                    reason: "部署报告为空（内部错误）".to_string(),
+                },
+                None,
+            ),
         },
         // 授权拒绝（如窗口内出现真实内容）：交回确认门语义。
         Err(e) if e.kind == ErrorKind::TargetConflict => {
@@ -407,7 +486,12 @@ fn map_deploy(report: AppResult<DeployReport>) -> (FixOutcome, Option<SyncMode>)
             reason.push_str("\n需 UserConfirmed 授权后重试");
             (FixOutcome::NeedsConfirmation { reason }, None)
         }
-        Err(e) => (FixOutcome::Failed { reason: format!("重新部署失败: {e}") }, None),
+        Err(e) => (
+            FixOutcome::Failed {
+                reason: format!("重新部署失败: {e}"),
+            },
+            None,
+        ),
     }
 }
 
@@ -420,7 +504,9 @@ fn refresh_record(
     mode: Option<SyncMode>,
 ) -> FixOutcome {
     // AlreadyUpToDate：磁盘与记录本就一致，无需刷新。
-    let Some(mode) = mode else { return FixOutcome::Applied };
+    let Some(mode) = mode else {
+        return FixOutcome::Applied;
+    };
     let Some(store) = req.index_store.as_ref() else {
         if mode == SyncMode::Copy {
             return FixOutcome::Failed {
@@ -435,7 +521,9 @@ fn refresh_record(
     };
     let source_hash = if mode == SyncMode::Copy {
         let Some(skill) = find_skill(&req.ctx.index, skill_id) else {
-            return FixOutcome::Failed { reason: "无法定位正本以刷新 source_hash".to_string() };
+            return FixOutcome::Failed {
+                reason: "无法定位正本以刷新 source_hash".to_string(),
+            };
         };
         let Some(hash) = hash_dir(
             req.ctx.fs.as_ref(),
@@ -443,7 +531,9 @@ fn refresh_record(
             req.ctx.hasher.as_ref(),
             &skill.canonical_path,
         ) else {
-            return FixOutcome::Failed { reason: "正本内容哈希计算失败，未能刷新记录".to_string() };
+            return FixOutcome::Failed {
+                reason: "正本内容哈希计算失败，未能刷新记录".to_string(),
+            };
         };
         Some(hash)
     } else {
@@ -451,6 +541,8 @@ fn refresh_record(
     };
     match store.upsert_target(skill_id, &tool, &d.path, mode, source_hash.as_deref()) {
         Ok(()) => FixOutcome::Applied,
-        Err(e) => FixOutcome::Failed { reason: format!("磁盘已修复，但记录刷新失败: {e}") },
+        Err(e) => FixOutcome::Failed {
+            reason: format!("磁盘已修复，但记录刷新失败: {e}"),
+        },
     }
 }

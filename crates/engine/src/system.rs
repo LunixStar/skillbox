@@ -7,6 +7,7 @@
 //!   restore 把条目搬回指定根目录（同卷 rename），dest 冲突整体拒绝。
 //! - slot / name 只接受单段组件（拒绝 `..`、分隔符），杜绝路径穿越。
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -110,7 +111,9 @@ pub fn cache_clear(
                     missing.join(", ")
                 )));
             }
-            all.into_iter().filter(|e| names.contains(&e.name)).collect()
+            all.into_iter()
+                .filter(|e| names.contains(&e.name))
+                .collect()
         }
     };
     let freed_bytes: u64 = selected
@@ -118,7 +121,11 @@ pub fn cache_clear(
         .map(|e| entry_size(fs, cache_root.join(&e.name), e))
         .sum();
     let removed = selected.iter().map(|e| e.name.clone()).collect();
-    let report = CacheClearReport { dry_run, removed, freed_bytes };
+    let report = CacheClearReport {
+        dry_run,
+        removed,
+        freed_bytes,
+    };
     if dry_run {
         return Ok(report);
     }
@@ -186,17 +193,26 @@ pub fn trash_restore(
     ensure_safe_component(name)?;
     let src = trash_root.join(slot).join(name);
     if !fs.exists(&src) {
-        return Err(AppError::not_found(format!("trash 中不存在该条目: {}/{}", slot, name)));
+        return Err(AppError::not_found(format!(
+            "trash 中不存在该条目: {}/{}",
+            slot, name
+        )));
     }
     let dest = dest_root.join(name);
     if fs.exists(&dest) {
         return Err(AppError::target_conflict(
             "目标位置已存在同名条目，拒绝覆盖（未做任何写盘）",
-            vec![PathConflict { path: dest, reason: "恢复目标已存在".to_string() }],
+            vec![PathConflict {
+                path: dest,
+                reason: "恢复目标已存在".to_string(),
+            }],
         ));
     }
     if dry_run {
-        return Ok(TrashRestoreOutcome { dry_run: true, restored_to: dest });
+        return Ok(TrashRestoreOutcome {
+            dry_run: true,
+            restored_to: dest,
+        });
     }
 
     let _mute = MuteGuard::new(watcher);
@@ -210,7 +226,120 @@ pub fn trash_restore(
     })?;
     // 槽位空了就顺手清掉（remove_dir 只删空目录，失败可忽略）。
     let _ = fs.remove_dir(&trash_root.join(slot));
-    Ok(TrashRestoreOutcome { dry_run: false, restored_to: dest })
+    Ok(TrashRestoreOutcome {
+        dry_run: false,
+        restored_to: dest,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// logs export（§9.4：logs/ + 最近 500 条 audit_log → zip）
+// ---------------------------------------------------------------------------
+
+/// `audit_log` 条目（zip 内 `audit-log.json` 的元素；IPC 从 store 行转换）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditEntry {
+    pub at_ms: i64,
+    pub kind: String,
+    pub target: String,
+    pub message: String,
+}
+
+/// 日志导出结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogsExportOutcome {
+    /// zip 落盘路径。
+    pub path: PathBuf,
+    /// zip 内文件数（日志文件 + audit-log.json）。
+    pub file_count: u64,
+}
+
+/// 把 `logs_dir` 全部文本日志 + `audit_rows` 打成 zip 写到 `dest`。
+///
+/// - zip 在内存中组装（`Vec<u8>`），最后经 `fs.write` 落盘——所有 IO
+///   走 ports 注入，engine 不直接碰 std::fs。
+/// - 递归收集 `logs_dir` 下的文本文件；跳过 `*.zip`（历史导出包不
+///   二次打包）与符号链接；读取失败的单个文件跳过（日志导出尽力而为）。
+/// - `logs_dir` 不存在时 zip 内仅含 `audit-log.json`。
+pub fn logs_export(
+    fs: &dyn FileSystem,
+    logs_dir: &Path,
+    audit_rows: &[AuditEntry],
+    dest: &Path,
+) -> AppResult<LogsExportOutcome> {
+    // 1. 先收集（dest 常在 logs_dir 内，收集完再写盘不会打进自己）。
+    let mut log_files: Vec<(String, String)> = Vec::new();
+    collect_text_files(fs, logs_dir, "", &mut log_files);
+
+    // 2. 内存组装 zip。
+    let audit_json = serde_json::to_string_pretty(audit_rows)
+        .map_err(|e| AppError::internal(format!("序列化 audit_log 失败: {e}")))?;
+    let mut buf = std::io::Cursor::new(Vec::new());
+    {
+        let mut zw = zip::ZipWriter::new(&mut buf);
+        let opts = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        zw.start_file("audit-log.json", opts).map_err(zip_err)?;
+        zw.write_all(audit_json.as_bytes())
+            .map_err(|e| AppError::io(format!("写入 zip 条目失败: {e}")))?;
+        for (name, content) in &log_files {
+            zw.start_file(format!("logs/{name}"), opts)
+                .map_err(zip_err)?;
+            zw.write_all(content.as_bytes())
+                .map_err(|e| AppError::io(format!("写入 zip 条目失败: {e}")))?;
+        }
+        zw.finish().map_err(zip_err)?;
+    }
+
+    // 3. 经端口落盘。
+    if let Some(parent) = dest.parent() {
+        fs.create_dir_all(parent)?;
+    }
+    fs.write(dest, &buf.into_inner())?;
+    Ok(LogsExportOutcome {
+        path: dest.to_path_buf(),
+        file_count: log_files.len() as u64 + 1,
+    })
+}
+
+fn zip_err(e: zip::result::ZipError) -> AppError {
+    AppError::io(format!("打包 zip 失败: {e}"))
+}
+
+/// 递归收集文本文件（相对路径用 `/` 连接，zip 内统一分隔符）。
+/// 非文本 / 不可读文件静默跳过（日志导出尽力而为，不因单文件失败中断）。
+fn collect_text_files(
+    fs: &dyn FileSystem,
+    dir: &Path,
+    prefix: &str,
+    out: &mut Vec<(String, String)>,
+) {
+    let entries = match fs.read_dir(dir) {
+        Ok(entries) => entries,
+        Err(_) => return,
+    };
+    for entry in entries {
+        let rel = if prefix.is_empty() {
+            entry.name.clone()
+        } else {
+            format!("{prefix}/{}", entry.name)
+        };
+        let path = dir.join(&entry.name);
+        match entry.kind {
+            EntryKind::Dir => collect_text_files(fs, &path, &rel, out),
+            EntryKind::File | EntryKind::Other => {
+                if entry.name.to_ascii_lowercase().ends_with(".zip") {
+                    continue;
+                }
+                if let Ok(content) = fs.read_to_string(&path) {
+                    out.push((rel, content));
+                }
+            }
+            EntryKind::Symlink => {}
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -234,7 +363,9 @@ fn entry_size(fs: &dyn FileSystem, path: PathBuf, meta: &EntryMeta) -> u64 {
 }
 
 fn dir_size(fs: &dyn FileSystem, path: &Path) -> u64 {
-    let Ok(entries) = fs.read_dir(path) else { return 0 };
+    let Ok(entries) = fs.read_dir(path) else {
+        return 0;
+    };
     entries
         .into_iter()
         .map(|e| match e.kind {
@@ -280,7 +411,14 @@ mod tests {
             std::fs::create_dir_all(&cache).unwrap();
             std::fs::create_dir_all(&trash).unwrap();
             std::fs::create_dir_all(&dest).unwrap();
-            SysEnv { root, cache, trash, dest, fs: Arc::new(ProdFileSystem), linker: Arc::new(ProdLinker) }
+            SysEnv {
+                root,
+                cache,
+                trash,
+                dest,
+                fs: Arc::new(ProdFileSystem),
+                linker: Arc::new(ProdLinker),
+            }
         }
 
         fn counting(&self) -> (Arc<CountingFs>, Arc<std::sync::atomic::AtomicUsize>) {
@@ -341,7 +479,9 @@ mod tests {
         assert_eq!(report.removed, vec!["b.txt", "demo"]);
         assert_eq!(report.freed_bytes, 15);
         assert!(!report.dry_run);
-        assert!(cache_inspect(env.fs.as_ref(), &env.cache).unwrap().is_empty());
+        assert!(cache_inspect(env.fs.as_ref(), &env.cache)
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
@@ -350,8 +490,15 @@ mod tests {
         env.cache_item("demo", 10);
         env.cache_item("other", 7);
         let names = vec!["demo".to_string()];
-        cache_clear(env.fs.as_ref(), env.linker.as_ref(), None, &env.cache, Some(&names), false)
-            .unwrap();
+        cache_clear(
+            env.fs.as_ref(),
+            env.linker.as_ref(),
+            None,
+            &env.cache,
+            Some(&names),
+            false,
+        )
+        .unwrap();
         let left = cache_inspect(env.fs.as_ref(), &env.cache).unwrap();
         assert_eq!(left.len(), 1);
         assert_eq!(left[0].name, "other");
@@ -363,8 +510,15 @@ mod tests {
         env.cache_item("demo", 10);
         let (fs, writes) = env.counting();
         let names = vec!["demo".to_string(), "nope".to_string()];
-        let err = cache_clear(fs.as_ref(), env.linker.as_ref(), None, &env.cache, Some(&names), false)
-            .unwrap_err();
+        let err = cache_clear(
+            fs.as_ref(),
+            env.linker.as_ref(),
+            None,
+            &env.cache,
+            Some(&names),
+            false,
+        )
+        .unwrap_err();
         assert_eq!(err.kind, skillbox_domain::ErrorKind::NotFound);
         assert_eq!(writes.load(std::sync::atomic::Ordering::Relaxed), 0);
         assert_eq!(cache_inspect(env.fs.as_ref(), &env.cache).unwrap().len(), 1);
@@ -375,8 +529,15 @@ mod tests {
         let env = SysEnv::new();
         env.cache_item("demo", 10);
         let (fs, writes) = env.counting();
-        let report = cache_clear(fs.as_ref(), env.linker.as_ref(), None, &env.cache, None, true)
-            .unwrap();
+        let report = cache_clear(
+            fs.as_ref(),
+            env.linker.as_ref(),
+            None,
+            &env.cache,
+            None,
+            true,
+        )
+        .unwrap();
         assert!(report.dry_run);
         assert_eq!(report.removed, vec!["demo"]);
         assert_eq!(report.freed_bytes, 10);
@@ -391,7 +552,10 @@ mod tests {
         env.trash_item("200", "beta", "b");
         let entries = trash_list(env.fs.as_ref(), &env.trash).unwrap();
         assert_eq!(entries.len(), 2);
-        assert_eq!((entries[0].slot.as_str(), entries[0].name.as_str()), ("200", "beta"));
+        assert_eq!(
+            (entries[0].slot.as_str(), entries[0].name.as_str()),
+            ("200", "beta")
+        );
         assert_eq!(entries[1].slot, "100");
         assert_eq!(entries[0].size_bytes, 1);
 
@@ -403,9 +567,16 @@ mod tests {
     fn trash_restore_moves_entry_to_dest() {
         let env = SysEnv::new();
         let src = env.trash_item("100", "alpha", "hello");
-        let outcome =
-            trash_restore(env.fs.as_ref(), None, &env.trash, "100", "alpha", &env.dest, false)
-                .unwrap();
+        let outcome = trash_restore(
+            env.fs.as_ref(),
+            None,
+            &env.trash,
+            "100",
+            "alpha",
+            &env.dest,
+            false,
+        )
+        .unwrap();
         assert!(!outcome.dry_run);
         assert_eq!(outcome.restored_to, env.dest.join("alpha"));
         assert!(!src.exists());
@@ -421,8 +592,16 @@ mod tests {
         let src = env.trash_item("100", "alpha", "hello");
         std::fs::create_dir_all(env.dest.join("alpha")).unwrap();
         let (fs, writes) = env.counting();
-        let err = trash_restore(fs.as_ref(), None, &env.trash, "100", "alpha", &env.dest, false)
-            .unwrap_err();
+        let err = trash_restore(
+            fs.as_ref(),
+            None,
+            &env.trash,
+            "100",
+            "alpha",
+            &env.dest,
+            false,
+        )
+        .unwrap_err();
         assert_eq!(err.kind, skillbox_domain::ErrorKind::TargetConflict);
         assert_eq!(writes.load(std::sync::atomic::Ordering::Relaxed), 0);
         assert!(src.exists());
@@ -433,8 +612,16 @@ mod tests {
         let env = SysEnv::new();
         let src = env.trash_item("100", "alpha", "hello");
         let (fs, writes) = env.counting();
-        let outcome =
-            trash_restore(fs.as_ref(), None, &env.trash, "100", "alpha", &env.dest, true).unwrap();
+        let outcome = trash_restore(
+            fs.as_ref(),
+            None,
+            &env.trash,
+            "100",
+            "alpha",
+            &env.dest,
+            true,
+        )
+        .unwrap();
         assert!(outcome.dry_run);
         assert_eq!(outcome.restored_to, env.dest.join("alpha"));
         assert_eq!(writes.load(std::sync::atomic::Ordering::Relaxed), 0);
@@ -445,18 +632,44 @@ mod tests {
     #[test]
     fn trash_restore_rejects_traversal_and_bad_components() {
         let env = SysEnv::new();
-        for (slot, name) in [("..", "alpha"), ("100", "a/b"), ("100", ".."), ("", "alpha"), ("100", "")] {
-            let err = trash_restore(env.fs.as_ref(), None, &env.trash, slot, name, &env.dest, false)
-                .unwrap_err();
-            assert_eq!(err.kind, skillbox_domain::ErrorKind::InvalidInput, "应拒绝 {slot:?}/{name:?}");
+        for (slot, name) in [
+            ("..", "alpha"),
+            ("100", "a/b"),
+            ("100", ".."),
+            ("", "alpha"),
+            ("100", ""),
+        ] {
+            let err = trash_restore(
+                env.fs.as_ref(),
+                None,
+                &env.trash,
+                slot,
+                name,
+                &env.dest,
+                false,
+            )
+            .unwrap_err();
+            assert_eq!(
+                err.kind,
+                skillbox_domain::ErrorKind::InvalidInput,
+                "应拒绝 {slot:?}/{name:?}"
+            );
         }
     }
 
     #[test]
     fn trash_restore_missing_entry_not_found() {
         let env = SysEnv::new();
-        let err = trash_restore(env.fs.as_ref(), None, &env.trash, "100", "ghost", &env.dest, false)
-            .unwrap_err();
+        let err = trash_restore(
+            env.fs.as_ref(),
+            None,
+            &env.trash,
+            "100",
+            "ghost",
+            &env.dest,
+            false,
+        )
+        .unwrap_err();
         assert_eq!(err.kind, skillbox_domain::ErrorKind::NotFound);
     }
 
@@ -464,8 +677,84 @@ mod tests {
     fn cache_clear_rejects_unsafe_names() {
         let env = SysEnv::new();
         let names = vec!["..".to_string()];
-        let err = cache_clear(env.fs.as_ref(), env.linker.as_ref(), None, &env.cache, Some(&names), false)
-            .unwrap_err();
+        let err = cache_clear(
+            env.fs.as_ref(),
+            env.linker.as_ref(),
+            None,
+            &env.cache,
+            Some(&names),
+            false,
+        )
+        .unwrap_err();
         assert_eq!(err.kind, skillbox_domain::ErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn logs_export_packs_logs_and_audit_json() {
+        let env = SysEnv::new();
+        let logs = env.root.path().join("logs");
+        std::fs::create_dir_all(logs.join("sub")).unwrap();
+        std::fs::write(logs.join("app.log"), "line1\nline2").unwrap();
+        std::fs::write(logs.join("sub").join("deep.log"), "deep").unwrap();
+        std::fs::write(logs.join("old.zip"), "binary-ish").unwrap(); // 应被跳过
+
+        let audit = vec![AuditEntry {
+            at_ms: 123,
+            kind: "install".into(),
+            target: "demo".into(),
+            message: "安装成功".into(),
+        }];
+        let dest = logs.join("skillbox-log-999.zip");
+        let outcome = logs_export(env.fs.as_ref(), &logs, &audit, &dest).unwrap();
+        assert_eq!(outcome.path, dest);
+        assert_eq!(
+            outcome.file_count, 3,
+            "app.log + sub/deep.log + audit-log.json"
+        );
+
+        // 读回 zip 验证内容（测试侧允许直接用 std::fs / zip 读档）。
+        let file = std::fs::File::open(&dest).unwrap();
+        let mut za = zip::ZipArchive::new(file).unwrap();
+        let mut names: Vec<String> = za.file_names().map(|n| n.to_string()).collect();
+        names.sort();
+        assert_eq!(
+            names,
+            vec!["audit-log.json", "logs/app.log", "logs/sub/deep.log"]
+        );
+        assert!(
+            !names.iter().any(|n| n.contains("old.zip")),
+            "zip 不二次打包"
+        );
+        assert!(
+            !names.iter().any(|n| n.contains("skillbox-log-999")),
+            "不打进自己"
+        );
+
+        let deep = {
+            let mut entry = za.by_name("logs/sub/deep.log").unwrap();
+            let mut content = String::new();
+            std::io::Read::read_to_string(&mut entry, &mut content).unwrap();
+            content
+        };
+        assert_eq!(deep, "deep");
+
+        let json = {
+            let mut entry = za.by_name("audit-log.json").unwrap();
+            let mut json = String::new();
+            std::io::Read::read_to_string(&mut entry, &mut json).unwrap();
+            json
+        };
+        assert!(json.contains("\"kind\": \"install\""));
+        assert!(json.contains("安装成功"));
+    }
+
+    #[test]
+    fn logs_export_missing_logs_dir_yields_audit_only() {
+        let env = SysEnv::new();
+        let logs = env.root.path().join("no-such-logs");
+        let dest = env.root.path().join("out").join("export.zip");
+        let outcome = logs_export(env.fs.as_ref(), &logs, &[], &dest).unwrap();
+        assert_eq!(outcome.file_count, 1, "仅 audit-log.json");
+        assert!(dest.exists(), "父目录自动创建");
     }
 }

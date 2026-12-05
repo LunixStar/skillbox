@@ -1,8 +1,11 @@
-/// 技能库扫描对话框（结果 / 运行中）：从 LibraryPage 拆出以守住 600 行上限。
+/// 技能库扫描对话框（结果 / 运行中）+ 标签过滤弹层：
+/// 从 LibraryPage 拆出以守住 600 行上限。
 
+import { useMemo } from "react";
 import type { ScanProgress, ScanReport } from "../api/ipc";
+import { useTags } from "../api/queries";
 import { useI18n } from "../i18n";
-import { Button, EmptyState, Modal } from "./ui";
+import { Button, EmptyState, Modal, Skeleton } from "./ui";
 
 interface ScanResultModalProps {
   report: ScanReport;
@@ -58,12 +61,62 @@ export function ScanRunningModal({ live, onClose }: { live: ScanProgress | null;
   );
 }
 
-/// 标签过滤弹层（v1：skill_tags 暂无写入来源，诚实空态）。
-export function TagFilterModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+interface TagFilterModalProps {
+  open: boolean;
+  onClose: () => void;
+  /// 当前选中的标签（多选 AND 语义：skill 需全部命中）。
+  selected: string[];
+  onToggle: (tag: string) => void;
+  onClear: () => void;
+}
+
+/// 标签过滤弹层（K4）：全库标签去重排序 → 多选 chips，实时过滤列表。
+/// 无标签时诚实空态（提示先在详情页给 Skill 打标签）。
+export function TagFilterModal({ open, onClose, selected, onToggle, onClear }: TagFilterModalProps) {
+  const tags = useTags();
   const { t } = useI18n();
+  /// 全库标签去重（保持首个出现顺序；skill_tags 行已按 tag 排序）。
+  const all = useMemo(() => [...new Set((tags.data ?? []).map((r) => r.tag))], [tags.data]);
   return (
-    <Modal open={open} onClose={onClose} title={t("library.tagFilterTitle")}>
-      <EmptyState title={t("library.noTagsTitle")} description={t("library.noTagsDesc")} />
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={t("library.tagFilterTitle")}
+      footer={
+        <Button variant="secondary" disabled={selected.length === 0} onClick={onClear}>
+          {t("library.tagFilterClear")}
+        </Button>
+      }
+    >
+      {tags.isLoading ? (
+        <div className="space-y-1.5">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-6 w-full rounded-btn" />
+          ))}
+        </div>
+      ) : all.length === 0 ? (
+        <EmptyState title={t("library.noTagsTitle")} description={t("library.noTagsDesc")} />
+      ) : (
+        <div className="flex flex-wrap gap-1.5">
+          {all.map((tag) => {
+            const active = selected.includes(tag);
+            return (
+              <button
+                key={tag}
+                type="button"
+                className={`rounded-btn border px-2.5 py-1 text-xs transition-colors duration-120 ${
+                  active
+                    ? "border-primary bg-primary-soft font-medium text-primary-active"
+                    : "border-line bg-page text-ink-secondary hover:bg-surface"
+                }`}
+                onClick={() => onToggle(tag)}
+              >
+                {tag}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </Modal>
   );
 }

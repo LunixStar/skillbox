@@ -14,12 +14,13 @@
 pub mod audit;
 pub mod cost;
 pub mod deploy;
-pub mod doctor;
 pub mod doc;
+pub mod doctor;
 pub mod env;
 pub mod fix;
 pub mod install;
 pub mod ops;
+pub mod plugins;
 pub mod reconcile;
 pub mod scan;
 pub mod system;
@@ -45,15 +46,16 @@ pub use fix::{fix, FixRequest};
 pub use install::{install, InstallContext, InstallOutcome};
 pub use ops::{
     deploy_set_mode, deploy_to_tools, remove_skill, revoke, DeployAction, DeployOutcome,
-    DeployPreview, OpsContext, RemoveMode, RemoveSkillOutcome, RemoveSkillPreview, RemoveSkillReport,
-    RevokeAction, RevokeOutcome, RevokePreview, RevokeReport, SetModeOutcome, SetModePreview,
-    ToolDeployDir, ToolDeployPreview, ToolRevokePreview,
+    DeployPreview, OpsContext, RemoveMode, RemoveSkillOutcome, RemoveSkillPreview,
+    RemoveSkillReport, RevokeAction, RevokeOutcome, RevokePreview, RevokeReport, SetModeOutcome,
+    SetModePreview, ToolDeployDir, ToolDeployPreview, ToolRevokePreview,
 };
+pub use plugins::{PluginRegistry, RemoteSkill, SkillSourceProvider, WorkspaceProvider};
 pub use reconcile::reconcile;
 pub use scan::scan;
 pub use system::{
-    cache_clear, cache_inspect, trash_list, trash_restore, CacheClearReport, CacheEntry,
-    TrashEntry, TrashRestoreOutcome,
+    cache_clear, cache_inspect, logs_export, trash_list, trash_restore, AuditEntry,
+    CacheClearReport, CacheEntry, LogsExportOutcome, TrashEntry, TrashRestoreOutcome,
 };
 pub use types::*;
 pub use update::{

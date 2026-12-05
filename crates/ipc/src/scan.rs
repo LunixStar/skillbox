@@ -9,7 +9,9 @@
 
 use serde::Serialize;
 use skillbox_domain::{AppError, AppResult};
-use skillbox_engine::{scan, scan_roots, CancellationToken, PathScope, ScanReport, ScanRequest, ToolOverrides};
+use skillbox_engine::{
+    scan, scan_roots, CancellationToken, PathScope, ScanReport, ScanRequest, ToolOverrides,
+};
 use std::sync::MutexGuard;
 use tauri::{AppHandle, Emitter, State};
 
@@ -26,7 +28,10 @@ pub struct ScanStatusInfo {
 }
 
 #[tauri::command]
-pub fn scan_start<R: tauri::Runtime>(app: AppHandle<R>, state: State<'_, AppState>) -> AppResult<()> {
+pub fn scan_start<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+) -> AppResult<()> {
     let mut session = lock_session(&state)?;
     if session.running {
         return Err(AppError::invalid_input("已有扫描正在进行中"));
@@ -100,7 +105,10 @@ pub fn scan_status(state: State<'_, AppState>) -> AppResult<ScanStatusInfo> {
 }
 
 fn lock_session(state: &AppState) -> AppResult<MutexGuard<'_, ScanSession>> {
-    state.scan.lock().map_err(|_| AppError::internal("扫描会话锁中毒"))
+    state
+        .scan
+        .lock()
+        .map_err(|_| AppError::internal("扫描会话锁中毒"))
 }
 
 fn now_ms() -> i64 {

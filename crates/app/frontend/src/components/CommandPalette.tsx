@@ -20,6 +20,7 @@ import {
   queryKeys,
   useDeployApply,
   useDeployRevoke,
+  useInstallGit,
   useInstallLocal,
   useLibrary,
   useOpenPath,
@@ -58,6 +59,7 @@ export default function CommandPalette({ open, onClose, onNavigate }: CommandPal
   const deployRevoke = useDeployRevoke();
   const removeSkill = useRemoveSkill();
   const install = useInstallLocal();
+  const installGit = useInstallGit();
   const setToolEnabled = useSetToolEnabled();
   const openPath = useOpenPath();
   const toast = useToast();
@@ -71,6 +73,10 @@ export default function CommandPalette({ open, onClose, onNavigate }: CommandPal
   const [busy, setBusy] = useState(false);
   const [showRegister, setShowRegister] = useState(false);
   const [registerPath, setRegisterPath] = useState("");
+  /// git 安装弹窗（REVIEW C.2 #10）：url 支持 owner/repo 简写与 skills.sh。
+  const [showGitInstall, setShowGitInstall] = useState(false);
+  const [gitUrl, setGitUrl] = useState("");
+  const [gitSubpath, setGitSubpath] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
   const skills = useMemo(() => library.data ?? [], [library.data]);
@@ -197,6 +203,15 @@ export default function CommandPalette({ open, onClose, onNavigate }: CommandPal
         run: () => {
           onClose();
           setShowRegister(true);
+        },
+      },
+      {
+        id: "act:install-git",
+        label: t("palette.installGit"),
+        group: t("palette.group.action"),
+        run: () => {
+          onClose();
+          setShowGitInstall(true);
         },
       },
     ];
@@ -355,7 +370,7 @@ export default function CommandPalette({ open, onClose, onNavigate }: CommandPal
       setConfirmId(cmd.id);
       return;
     }
-    if (!cmd.id.startsWith("nav:") && !cmd.id.startsWith("act:register")) {
+    if (!cmd.id.startsWith("nav:") && !cmd.id.startsWith("act:register") && !cmd.id.startsWith("act:install-git")) {
       onClose();
     }
     cmd.run();
@@ -416,7 +431,7 @@ export default function CommandPalette({ open, onClose, onNavigate }: CommandPal
                   if (cmd.danger && confirmId !== cmd.id) {
                     setConfirmId(cmd.id);
                   } else {
-                    if (!cmd.id.startsWith("nav:") && !cmd.id.startsWith("act:register")) {
+                    if (!cmd.id.startsWith("nav:") && !cmd.id.startsWith("act:register") && !cmd.id.startsWith("act:install-git")) {
                       onClose();
                     }
                     cmd.run();
@@ -474,6 +489,58 @@ export default function CommandPalette({ open, onClose, onNavigate }: CommandPal
           className="h-9 w-full rounded-btn border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-faint focus:border-primary focus:outline-none"
         />
         <p className="mt-2 text-xs leading-5 text-ink-faint">{t("palette.registerHint")}</p>
+      </Modal>
+
+      {/* 从 Git 仓库安装（REVIEW C.2 #10）：url 简写归一化在后端 */}
+      <Modal
+        open={showGitInstall}
+        onClose={() => setShowGitInstall(false)}
+        title={t("palette.installGitTitle")}
+        footer={
+          <>
+            <Button onClick={() => setShowGitInstall(false)}>{t("common.cancel")}</Button>
+            <Button
+              variant="primary"
+              disabled={installGit.isPending || gitUrl.trim().length === 0}
+              onClick={() =>
+                installGit.mutate(
+                  {
+                    url: gitUrl.trim(),
+                    subpath: gitSubpath.trim() || null,
+                    revision: null,
+                    name: null,
+                    dryRun: false,
+                  },
+                  {
+                    onSuccess: (outcome) => {
+                      toast.show(t("palette.installGitToast", { name: outcome.name }), "success");
+                      setShowGitInstall(false);
+                      setGitUrl("");
+                      setGitSubpath("");
+                    },
+                    onError: (e) => toast.show(ipcError(e), "danger"),
+                  },
+                )
+              }
+            >
+              {t("palette.installGitOk")}
+            </Button>
+          </>
+        }
+      >
+        <input
+          value={gitUrl}
+          onChange={(e) => setGitUrl(e.target.value)}
+          placeholder={t("palette.installGitUrlLabel")}
+          className="h-9 w-full rounded-btn border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-faint focus:border-primary focus:outline-none"
+        />
+        <input
+          value={gitSubpath}
+          onChange={(e) => setGitSubpath(e.target.value)}
+          placeholder={t("palette.installGitSubpathLabel")}
+          className="mt-2 h-9 w-full rounded-btn border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-faint focus:border-primary focus:outline-none"
+        />
+        <p className="mt-2 text-xs leading-5 text-ink-faint">{t("palette.installGitHint")}</p>
       </Modal>
     </>
   );

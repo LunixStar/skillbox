@@ -41,7 +41,9 @@ pub fn reconcile(disk: &DiskView, index: &IndexView) -> Vec<Discrepancy> {
     let mut out = Vec::new();
 
     for entry in &disk.entries {
-        let record = records.get(&(entry.tool_id.clone(), entry.path.clone())).copied();
+        let record = records
+            .get(&(entry.tool_id.clone(), entry.path.clone()))
+            .copied();
         seen.insert((entry.tool_id.clone(), entry.path.clone()));
         match entry.state {
             // Absent 条目按"磁盘上没有"处理：有记录 → MissingTarget。
@@ -95,13 +97,20 @@ pub fn reconcile(disk: &DiskView, index: &IndexView) -> Vec<Discrepancy> {
     // 多个 agent 目录同名但内容身份不同（§6.2 DuplicateName）。
     out.extend(duplicate_names(&disk.entries, index, &records));
 
-    out.sort_by(|a, b| a.path.cmp(&b.path).then_with(|| a.kind.as_str().cmp(b.kind.as_str())));
+    out.sort_by(|a, b| {
+        a.path
+            .cmp(&b.path)
+            .then_with(|| a.kind.as_str().cmp(b.kind.as_str()))
+    });
     out
 }
 
 /// 按 `(tool_id, path)` 建记录索引（同键多条时后者覆盖，v1 容忍）。
 fn index_by_target(records: &[TargetRecord]) -> HashMap<(ToolId, PathBuf), &TargetRecord> {
-    records.iter().map(|r| ((r.tool_id.clone(), r.path.clone()), r)).collect()
+    records
+        .iter()
+        .map(|r| ((r.tool_id.clone(), r.path.clone()), r))
+        .collect()
 }
 
 fn unmanaged_real_dir(entry: &DiskEntry) -> Discrepancy {
@@ -228,7 +237,11 @@ fn duplicate_names(
     let known_skills: HashSet<SkillId> = index.skills.iter().map(|s| s.id).collect();
     let mut groups: HashMap<String, Vec<&DiskEntry>> = HashMap::new();
     for entry in entries {
-        let Some(name) = entry.path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+        let Some(name) = entry
+            .path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+        else {
             continue;
         };
         groups.entry(name).or_default().push(entry);
@@ -248,7 +261,10 @@ fn duplicate_names(
         if identities.len() < 2 {
             continue;
         }
-        let related = group[1..].iter().map(|e| e.path.clone()).collect::<Vec<_>>();
+        let related = group[1..]
+            .iter()
+            .map(|e| e.path.clone())
+            .collect::<Vec<_>>();
         out.push(Discrepancy {
             kind: DiscrepancyKind::DuplicateName,
             severity: Severity::Info,
@@ -256,7 +272,9 @@ fn duplicate_names(
             tool_id: None,
             path: group[0].path.clone(),
             related,
-            detail: format!("多个 agent 目录存在同名「{name}」但内容不同，需人工挑选正本（不会自动选择）"),
+            detail: format!(
+                "多个 agent 目录存在同名「{name}」但内容不同，需人工挑选正本（不会自动选择）"
+            ),
             suggested_fix: SuggestedFix::ChooseCanonical,
         });
     }
@@ -285,9 +303,7 @@ fn content_identity(
             }
             entry.content_hash.clone()
         }
-        TargetState::ForeignLink => {
-            entry.link_target.as_ref().map(|t| t.display().to_string())
-        }
+        TargetState::ForeignLink => entry.link_target.as_ref().map(|t| t.display().to_string()),
         _ => None,
     }
 }

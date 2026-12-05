@@ -35,8 +35,8 @@ use std::time::Duration;
 use skillbox_domain::{AppResult, DiscoveredSkill, ScanFingerprint, ToolId};
 use skillbox_ports::{CachedScanEntry, Clock, EntryKind, EntryMeta, FileSystem, ScanCache};
 
-use crate::types::{ScanProgress, ScanReport, ScanRequest, SkipReason, SkippedDir};
 use crate::types::CancellationToken;
+use crate::types::{ScanProgress, ScanReport, ScanRequest, SkipReason, SkippedDir};
 
 /// skill 目录的标记文件名（大小写敏感匹配）。
 pub(crate) const SKILL_FILE: &str = "SKILL.md";
@@ -55,8 +55,18 @@ const IDLE_POLL_MS: u64 = 50;
 /// 内置黑名单（§7 约束 3）。用户经 `ScanRequest::blacklist` 只能追加，
 /// 不能移除内置项。
 const BUILTIN_BLACKLIST: &[&str] = &[
-    "node_modules", ".git", "target", "dist", "build", "venv", ".venv",
-    "__pycache__", ".cache", ".next", "Library", "AppData",
+    "node_modules",
+    ".git",
+    "target",
+    "dist",
+    "build",
+    "venv",
+    ".venv",
+    "__pycache__",
+    ".cache",
+    ".next",
+    "Library",
+    "AppData",
 ];
 
 /// 黑名单匹配：Windows 大小写不敏感（与文件系统语义一致），Unix 精确匹配。
@@ -104,41 +114,45 @@ struct Results {
     warnings: Vec<String>,
 }
 
-    /// 一次扫描的共享上下文。
-    struct ScanCtx<'a> {
-        fs: &'a Arc<dyn FileSystem>,
-        clock: &'a Arc<dyn Clock>,
-        cache: Option<&'a Arc<Mutex<dyn ScanCache>>>,
-        cancel: &'a CancellationToken,
-        on_progress: &'a (dyn Fn(ScanProgress) + Sync),
-        blacklist: Vec<String>,
-        max_depth: u8,
-        incremental: bool,
-        pool: Pool,
-        results: Mutex<Results>,
-        scanned: AtomicU32,
-        /// 已确认 skill 目录总数（进度快照用）。
-        found: AtomicU32,
-        /// 按工具 id 累计的发现数（进度快照用）。
-        found_by_tool: Mutex<std::collections::BTreeMap<String, u32>>,
-    }
+/// 一次扫描的共享上下文。
+struct ScanCtx<'a> {
+    fs: &'a Arc<dyn FileSystem>,
+    clock: &'a Arc<dyn Clock>,
+    cache: Option<&'a Arc<Mutex<dyn ScanCache>>>,
+    cancel: &'a CancellationToken,
+    on_progress: &'a (dyn Fn(ScanProgress) + Sync),
+    blacklist: Vec<String>,
+    max_depth: u8,
+    incremental: bool,
+    pool: Pool,
+    results: Mutex<Results>,
+    scanned: AtomicU32,
+    /// 已确认 skill 目录总数（进度快照用）。
+    found: AtomicU32,
+    /// 按工具 id 累计的发现数（进度快照用）。
+    found_by_tool: Mutex<std::collections::BTreeMap<String, u32>>,
+}
 
-    impl<'a> ScanCtx<'a> {
-        /// §7 约束 9：目录计数，每 50 个 emit 一次进度。
-        /// `scanned` 单调递增，多线程交错下恰好每个 50 倍数 emit 一次。
-        fn note_scanned(&self, job: &ScanJob) {
-            let n = self.scanned.fetch_add(1, Ordering::Relaxed) + 1;
-            if n.is_multiple_of(PROGRESS_EVERY) {
-                (self.on_progress)(ScanProgress {
-                    scanned: n,
-                    total_hint: None,
-                    current: job.path.clone(),
-                    found: self.found.load(Ordering::Relaxed),
-                    current_tool: job.tool_id.clone(),
-                    found_by_tool: self.found_by_tool.lock().expect("scan found_by_tool poisoned").clone(),
-                });
-            }
+impl<'a> ScanCtx<'a> {
+    /// §7 约束 9：目录计数，每 50 个 emit 一次进度。
+    /// `scanned` 单调递增，多线程交错下恰好每个 50 倍数 emit 一次。
+    fn note_scanned(&self, job: &ScanJob) {
+        let n = self.scanned.fetch_add(1, Ordering::Relaxed) + 1;
+        if n.is_multiple_of(PROGRESS_EVERY) {
+            (self.on_progress)(ScanProgress {
+                scanned: n,
+                total_hint: None,
+                current: job.path.clone(),
+                found: self.found.load(Ordering::Relaxed),
+                current_tool: job.tool_id.clone(),
+                found_by_tool: self
+                    .found_by_tool
+                    .lock()
+                    .expect("scan found_by_tool poisoned")
+                    .clone(),
+            });
         }
+    }
 
     fn push_job(&self, job: ScanJob) {
         let mut st = self.pool.state.lock().expect("scan pool poisoned");
@@ -271,7 +285,8 @@ struct Results {
             .unwrap_or_else(|| job.path.to_string_lossy().into_owned());
 
         let parsed: Option<(Option<String>, Option<String>)> = if self.incremental {
-            self.cache.and_then(|cache| self.try_cache_hit(cache, &job.path, fingerprint))
+            self.cache
+                .and_then(|cache| self.try_cache_hit(cache, &job.path, fingerprint))
         } else {
             None
         };
@@ -383,7 +398,11 @@ struct Results {
 fn fingerprint_of(fs: &dyn FileSystem, dir: &Path, entries: &[EntryMeta]) -> ScanFingerprint {
     let mtime_ms = fs.symlink_metadata(dir).map(|m| m.modified_ms).unwrap_or(0);
     let size = entries.iter().map(|e| e.len).sum();
-    ScanFingerprint { mtime_ms, size, child_count: entries.len() as u32 }
+    ScanFingerprint {
+        mtime_ms,
+        size,
+        child_count: entries.len() as u32,
+    }
 }
 
 /// 解析 `SKILL.md` 头部 frontmatter 的 `name` / `description`。
@@ -474,7 +493,10 @@ pub fn scan(
         blacklist: req.blacklist.clone(),
         max_depth,
         incremental: req.incremental,
-        pool: Pool { state: Mutex::new(PoolState::default()), idle: Condvar::new() },
+        pool: Pool {
+            state: Mutex::new(PoolState::default()),
+            idle: Condvar::new(),
+        },
         results: Mutex::new(Results::default()),
         scanned: AtomicU32::new(0),
         found: AtomicU32::new(0),

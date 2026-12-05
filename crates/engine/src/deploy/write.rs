@@ -35,7 +35,10 @@ impl Drop for MuteGuard<'_> {
 /// 校验中央库正本：必须存在且为真实目录（拒绝链接/文件）。
 pub(crate) fn validate_source(fs: &dyn FileSystem, source: &Path) -> AppResult<()> {
     if !fs.exists(source) {
-        return Err(AppError::not_found(format!("中央库正本不存在: {}", source.display())));
+        return Err(AppError::not_found(format!(
+            "中央库正本不存在: {}",
+            source.display()
+        )));
     }
     match fs.symlink_metadata(source)?.kind {
         EntryKind::Dir => Ok(()),
@@ -51,7 +54,11 @@ pub(crate) fn validate_source(fs: &dyn FileSystem, source: &Path) -> AppResult<(
 }
 
 /// 在目标的父目录下生成未占用的临时路径（同父目录 = 同卷，§5.3）。
-pub(crate) fn fresh_tmp(fs: &dyn FileSystem, clock: &dyn Clock, target: &Path) -> AppResult<PathBuf> {
+pub(crate) fn fresh_tmp(
+    fs: &dyn FileSystem,
+    clock: &dyn Clock,
+    target: &Path,
+) -> AppResult<PathBuf> {
     static SEQ: AtomicU64 = AtomicU64::new(0);
     let parent = target.parent().ok_or_else(|| {
         AppError::invalid_input(format!("目标路径没有父目录: {}", target.display()))
@@ -121,7 +128,10 @@ pub(crate) fn stage_copy(
     tmp: &Path,
 ) -> AppResult<()> {
     fs.copy_dir_all(source, tmp)?;
-    let marker = SourceMarker { source: source.to_path_buf(), written_at_ms: clock.now_ms() };
+    let marker = SourceMarker {
+        source: source.to_path_buf(),
+        written_at_ms: clock.now_ms(),
+    };
     let json = serde_json::to_vec_pretty(&marker)
         .map_err(|e| AppError::internal(format!("序列化 {SOURCE_MARKER_FILE} 失败: {e}")))?;
     fs.write(&tmp.join(SOURCE_MARKER_FILE), &json)
@@ -130,7 +140,9 @@ pub(crate) fn stage_copy(
 /// 清理残留的临时路径：链接 tmp 只删链接本身；目录 tmp 递归删
 /// （tmp 属于我们，不涉及用户数据）。
 pub(crate) fn cleanup_tmp(fs: &dyn FileSystem, linker: &dyn Linker, tmp: &Path) {
-    let Ok(meta) = fs.symlink_metadata(tmp) else { return };
+    let Ok(meta) = fs.symlink_metadata(tmp) else {
+        return;
+    };
     match meta.kind {
         EntryKind::Symlink => {
             let _ = linker.remove_link(tmp);

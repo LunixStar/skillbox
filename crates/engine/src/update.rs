@@ -18,14 +18,20 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use skillbox_domain::{AppError, AppResult, OriginKind, SkillId};
-use skillbox_ports::{Clock, FileSystem, GitClient, Hasher, IndexStore, Linker, OriginInfo, WatchMute};
+use skillbox_ports::{
+    Clock, FileSystem, GitClient, Hasher, IndexStore, Linker, OriginInfo, WatchMute,
+};
 
 use crate::deploy::write::{cleanup_tmp, fresh_tmp, move_to_trash, MuteGuard};
 use crate::doctor::hash_dir;
 use crate::install::{read_frontmatter, validate_source_dir};
+use crate::scan::SKILL_FILE;
 
 #[cfg(test)]
 mod tests;
+
+/// 上游 `SKILL.md` 读取上限（REVIEW C.2 #7：只读双栏 diff 的上游侧）。
+const UPSTREAM_MD_LIMIT: u64 = 256 * 1024;
 
 // ---------------------------------------------------------------------------
 // 上下文 / 结果
@@ -83,6 +89,10 @@ pub struct UpdateCheckOutcome {
     pub new_revision: Option<String>,
     /// 两个 revision 间的 diff 摘要（更新前预览，§9.4）；不可得时 None。
     pub diff_summary: Option<String>,
+    /// 上游 `SKILL.md` 头部内容（≤ 256 KiB，UTF-8 有损解码）——只读
+    /// 双栏 diff 的上游侧（REVIEW C.2 #7）；本地 / 压缩包 / git 不可用时
+    /// 为 None。
+    pub upstream_skill_md: Option<String>,
     /// 补充说明（Unsupported 原因 / 无法比对的原因等）。
     pub note: Option<String>,
 }
@@ -123,6 +133,7 @@ pub fn update_check(target: &UpdateTarget, ctx: &UpdateContext) -> AppResult<Upd
             current_revision: None,
             new_revision: None,
             diff_summary: None,
+            upstream_skill_md: None,
             note: Some("压缩包来源暂不支持更新（v1 仅支持 git 与本地来源）".to_string()),
         }),
         OriginKind::Local => check_local(target, ctx),
@@ -153,19 +164,32 @@ pub fn update_apply(
 fn check_local(target: &UpdateTarget, ctx: &UpdateContext) -> AppResult<UpdateCheckOutcome> {
     validate_source_dir(ctx.fs.as_ref(), &target.canonical_path, "本地正本")?;
     let fresh = fresh_state(target, ctx);
-    let changed = fresh
-        .as_ref()
-        .is_none_or(|s| s.content_hash != target.content_hash || s.description != target.description);
+    let changed = fresh.as_ref().is_none_or(|s| {
+        s.content_hash != target.content_hash || s.description != target.description
+    });
     Ok(UpdateCheckOutcome {
-        status: if changed { UpdateStatus::UpdateAvailable } else { UpdateStatus::UpToDate },
+        status: if changed {
+            UpdateStatus::UpdateAvailable
+        } else {
+            UpdateStatus::UpToDate
+        },
         current_revision: None,
         new_revision: None,
         diff_summary: None,
-        note: if changed { Some("本地正本与索引记录不一致，可重新导入刷新登记".to_string()) } else { None },
+        upstream_skill_md: None,
+        note: if changed {
+            Some("本地正本与索引记录不一致，可重新导入刷新登记".to_string())
+        } else {
+            None
+        },
     })
 }
 
-fn apply_local(target: &UpdateTarget, dry_run: bool, ctx: &UpdateContext) -> AppResult<UpdateOutcome> {
+fn apply_local(
+    target: &UpdateTarget,
+    dry_run: bool,
+    ctx: &UpdateContext,
+) -> AppResult<UpdateOutcome> {
     validate_source_dir(ctx.fs.as_ref(), &target.canonical_path, "本地正本")?;
     let Some(state) = fresh_state(target, ctx) else {
         return Err(AppError::io("无法读取正本内容哈希".to_string()));
@@ -174,7 +198,10 @@ fn apply_local(target: &UpdateTarget, dry_run: bool, ctx: &UpdateContext) -> App
         return Ok(UpdateOutcome::UpToDate);
     }
     if dry_run {
-        return Ok(UpdateOutcome::Preview(UpdateReport { revision: None, diff_summary: None }));
+        return Ok(UpdateOutcome::Preview(UpdateReport {
+            revision: None,
+            diff_summary: None,
+        }));
     }
     ctx.index.refresh_skill(
         target.skill_id,
@@ -182,7 +209,10 @@ fn apply_local(target: &UpdateTarget, dry_run: bool, ctx: &UpdateContext) -> App
         &OriginInfo::local(),
         state.content_hash.as_deref(),
     )?;
-    Ok(UpdateOutcome::Applied(UpdateReport { revision: None, diff_summary: None }))
+    Ok(UpdateOutcome::Applied(UpdateReport {
+        revision: None,
+        diff_summary: None,
+    }))
 }
 
 /// 正本现场状态：内容哈希 + frontmatter description。
@@ -199,7 +229,10 @@ fn fresh_state(target: &UpdateTarget, ctx: &UpdateContext) -> Option<LocalState>
         ctx.hasher.as_ref(),
         &target.canonical_path,
     );
-    Some(LocalState { content_hash, description })
+    Some(LocalState {
+        content_hash,
+        description,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -214,6 +247,7 @@ fn check_git(target: &UpdateTarget, ctx: &UpdateContext) -> AppResult<UpdateChec
             current_revision: None,
             new_revision: None,
             diff_summary: None,
+            upstream_skill_md: None,
             note: Some("git 不可用（未安装或不在 PATH）".to_string()),
         });
     };
@@ -243,16 +277,32 @@ fn check_git_head(
             None,
         ),
     };
+    // 上游 SKILL.md 头部（≤ 256 KiB）：子路径存在与否不影响检查结论，
+    // 读取失败仅意味着 diff 视图无上游侧。
+    let repo_dir = match target.origin.subpath.as_deref() {
+        Some(sp) => clone_dir.join(sp),
+        None => clone_dir.to_path_buf(),
+    };
+    let upstream_skill_md = ctx
+        .fs
+        .read_head(&repo_dir.join(SKILL_FILE), UPSTREAM_MD_LIMIT)
+        .ok()
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
     Ok(UpdateCheckOutcome {
         status,
         current_revision: current,
         new_revision: Some(head.to_string()),
         diff_summary: diff,
+        upstream_skill_md,
         note,
     })
 }
 
-fn apply_git(target: &UpdateTarget, dry_run: bool, ctx: &UpdateContext) -> AppResult<UpdateOutcome> {
+fn apply_git(
+    target: &UpdateTarget,
+    dry_run: bool,
+    ctx: &UpdateContext,
+) -> AppResult<UpdateOutcome> {
     let url = git_url(target)?;
     let Some((head, clone_dir)) = clone_head(url, ctx)? else {
         return Ok(unsupported_git());
@@ -305,8 +355,12 @@ fn apply_git_cloned(
         cleanup_tmp(ctx.fs.as_ref(), ctx.linker.as_ref(), &tmp);
         return Err(e);
     }
-    let trashed = match move_to_trash(ctx.fs.as_ref(), ctx.clock.as_ref(), &ctx.trash_root, canonical)
-    {
+    let trashed = match move_to_trash(
+        ctx.fs.as_ref(),
+        ctx.clock.as_ref(),
+        &ctx.trash_root,
+        canonical,
+    ) {
         Ok(dest) => dest,
         Err(e) => {
             cleanup_tmp(ctx.fs.as_ref(), ctx.linker.as_ref(), &tmp);
@@ -326,12 +380,23 @@ fn apply_git_cloned(
         return Err(AppError::io(format!("更新提交失败，旧正本已恢复原位：{e}")));
     }
 
-    let content_hash =
-        hash_dir(ctx.fs.as_ref(), ctx.linker.as_ref(), ctx.hasher.as_ref(), canonical);
+    let content_hash = hash_dir(
+        ctx.fs.as_ref(),
+        ctx.linker.as_ref(),
+        ctx.hasher.as_ref(),
+        canonical,
+    );
     let origin = OriginInfo::git(url, target.origin.subpath.clone(), Some(head.to_string()));
-    ctx.index
-        .refresh_skill(target.skill_id, &description, &origin, content_hash.as_deref())?;
-    Ok(UpdateOutcome::Applied(UpdateReport { revision: Some(head.to_string()), diff_summary: None }))
+    ctx.index.refresh_skill(
+        target.skill_id,
+        &description,
+        &origin,
+        content_hash.as_deref(),
+    )?;
+    Ok(UpdateOutcome::Applied(UpdateReport {
+        revision: Some(head.to_string()),
+        diff_summary: None,
+    }))
 }
 
 fn git_url(target: &UpdateTarget) -> AppResult<&str> {
@@ -352,8 +417,11 @@ fn clone_head(url: &str, ctx: &UpdateContext) -> AppResult<Option<(String, PathB
         return Ok(None);
     }
     ctx.fs.create_dir_all(&ctx.cache_root)?;
-    let clone_dir =
-        fresh_tmp(ctx.fs.as_ref(), ctx.clock.as_ref(), &ctx.cache_root.join("update"))?;
+    let clone_dir = fresh_tmp(
+        ctx.fs.as_ref(),
+        ctx.clock.as_ref(),
+        &ctx.cache_root.join("update"),
+    )?;
     if let Err(e) = GitClient::clone(ctx.git.as_ref(), url, &clone_dir, None) {
         cleanup_tmp(ctx.fs.as_ref(), ctx.linker.as_ref(), &clone_dir);
         return Err(e);
@@ -368,5 +436,7 @@ fn clone_head(url: &str, ctx: &UpdateContext) -> AppResult<Option<(String, PathB
 }
 
 fn unsupported_git() -> UpdateOutcome {
-    UpdateOutcome::Unsupported { reason: "git 不可用（未安装或不在 PATH）".to_string() }
+    UpdateOutcome::Unsupported {
+        reason: "git 不可用（未安装或不在 PATH）".to_string(),
+    }
 }

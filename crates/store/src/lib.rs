@@ -1,6 +1,7 @@
 //! # skillbox-store
 //!
-//! SQLite 索引层（TASKBOOK §3.2）。v1 = 6 张表 + migration 框架。
+//! SQLite 索引层（TASKBOOK §3.2）。v1.4 = 7 张表（§15 修订：`presets`
+//! 启用第 7 张配额）+ migration 框架。
 //!
 //! 【硬约束】`skillbox.db` 禁止存放 skill 正文、frontmatter 全文
 //!（只存 name / description 摘要）、任何密钥。
@@ -9,7 +10,7 @@ pub mod index;
 pub mod migrate;
 pub mod scan_cache;
 
-pub use index::{DbIndexStore, Store, TargetRow};
+pub use index::{AuditRow, DbIndexStore, PresetRow, SkillTagRow, Store, TargetRow};
 pub use migrate::{current_version, run_migrations};
 pub use scan_cache::DbScanCache;
 
@@ -29,9 +30,12 @@ pub fn open(path: &Path) -> AppResult<Connection> {
         std::fs::create_dir_all(parent)?;
     }
     let conn = Connection::open(path).map_err(db_err)?;
-    conn.pragma_update(None, "journal_mode", "WAL").map_err(db_err)?;
-    conn.pragma_update(None, "foreign_keys", "ON").map_err(db_err)?;
-    conn.pragma_update(None, "busy_timeout", 5000).map_err(db_err)?;
+    conn.pragma_update(None, "journal_mode", "WAL")
+        .map_err(db_err)?;
+    conn.pragma_update(None, "foreign_keys", "ON")
+        .map_err(db_err)?;
+    conn.pragma_update(None, "busy_timeout", 5000)
+        .map_err(db_err)?;
     run_migrations(&conn)?;
     Ok(conn)
 }
@@ -39,7 +43,8 @@ pub fn open(path: &Path) -> AppResult<Connection> {
 /// 内存库（测试用）。
 pub fn open_in_memory() -> AppResult<Connection> {
     let conn = Connection::open_in_memory().map_err(db_err)?;
-    conn.pragma_update(None, "foreign_keys", "ON").map_err(db_err)?;
+    conn.pragma_update(None, "foreign_keys", "ON")
+        .map_err(db_err)?;
     run_migrations(&conn)?;
     Ok(conn)
 }
@@ -49,7 +54,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn open_in_memory_creates_six_tables() {
+    fn open_in_memory_creates_seven_tables() {
         let conn = open_in_memory().unwrap();
         let tables: Vec<String> = {
             let mut stmt = conn
@@ -68,6 +73,7 @@ mod tests {
             tables,
             vec![
                 "audit_log",
+                "presets",
                 "scan_cache",
                 "settings",
                 "skill_tags",
@@ -82,7 +88,7 @@ mod tests {
         let conn = open_in_memory().unwrap();
         // 再跑一遍不报错、版本不变。
         run_migrations(&conn).unwrap();
-        assert_eq!(current_version(&conn).unwrap(), 1);
+        assert_eq!(current_version(&conn).unwrap(), 2);
     }
 
     #[test]

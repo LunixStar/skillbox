@@ -16,12 +16,15 @@ use skillbox_ports::LinkKind;
 use super::{fix, FixRequest};
 use crate::doctor::{doctor, DoctorOpts};
 use crate::test_env::HealthTestEnv;
-use crate::types::{
-    DiscrepancyKind, DoctorReport, FixOutcome, FixReport, FixResult, IssueId,
-};
+use crate::types::{DiscrepancyKind, DoctorReport, FixOutcome, FixReport, FixResult, IssueId};
 
 fn run_doctor(env: &HealthTestEnv, tools: &[&str]) -> DoctorReport {
-    doctor(DoctorOpts { ctx: env.ctx(tools), tools: None, min_severity: None }).unwrap()
+    doctor(DoctorOpts {
+        ctx: env.ctx(tools),
+        tools: None,
+        min_severity: None,
+    })
+    .unwrap()
 }
 
 /// 经 doctor 找到（kind @ path）的问题 id——确保与磁盘现状一致。
@@ -74,14 +77,27 @@ fn duplicate_name_never_auto_fixed_even_when_confirmed() {
         .unwrap();
     }
     let path = env.target_path("claude", "stray");
-    let id = issue_id(&env, &["claude", "codex"], DiscrepancyKind::DuplicateName, &path);
-    let report = fix(fix_req(&env, ReplacePolicy::UserConfirmed, vec![id], &["claude", "codex"]))
-        .unwrap();
+    let id = issue_id(
+        &env,
+        &["claude", "codex"],
+        DiscrepancyKind::DuplicateName,
+        &path,
+    );
+    let report = fix(fix_req(
+        &env,
+        ReplacePolicy::UserConfirmed,
+        vec![id],
+        &["claude", "codex"],
+    ))
+    .unwrap();
     match &single(&report).outcome {
         FixOutcome::Skipped { reason } => assert!(reason.contains("人工"), "{reason}"),
         other => panic!("DuplicateName 任何策略都应跳过: {other:?}"),
     }
-    assert!(env.target_path("claude", "stray").join("SKILL.md").is_file());
+    assert!(env
+        .target_path("claude", "stray")
+        .join("SKILL.md")
+        .is_file());
     assert!(env.target_path("codex", "stray").join("SKILL.md").is_file());
 }
 
@@ -94,28 +110,54 @@ fn unmanaged_real_dir_adopt_needs_confirmation_then_applies() {
     let env = HealthTestEnv::new();
     let stray = env.target_path("claude", "stray");
     std::fs::create_dir_all(&stray).unwrap();
-    std::fs::write(stray.join("SKILL.md"), b"---\nname: stray-skill\ndescription: my skill\n---\nbody").unwrap();
+    std::fs::write(
+        stray.join("SKILL.md"),
+        b"---\nname: stray-skill\ndescription: my skill\n---\nbody",
+    )
+    .unwrap();
     std::fs::write(stray.join("run.sh"), b"echo stray").unwrap();
     let id = issue_id(&env, &["claude"], DiscrepancyKind::UnmanagedRealDir, &stray);
 
     // NoClobber：dry-run 影响清单，磁盘零改动。
-    let report = fix(fix_req(&env, ReplacePolicy::NoClobber, vec![id.clone()], &["claude"])).unwrap();
+    let report = fix(fix_req(
+        &env,
+        ReplacePolicy::NoClobber,
+        vec![id.clone()],
+        &["claude"],
+    ))
+    .unwrap();
     match &single(&report).outcome {
         FixOutcome::NeedsConfirmation { reason } => {
-            assert!(reason.contains("收编") && reason.contains("UserConfirmed"), "影响面预览: {reason}");
+            assert!(
+                reason.contains("收编") && reason.contains("UserConfirmed"),
+                "影响面预览: {reason}"
+            );
         }
         other => panic!("应 NeedsConfirmation: {other:?}"),
     }
     assert!(stray.join("SKILL.md").is_file(), "确认前磁盘不动");
 
     // UserConfirmed：收编完成。
-    let report = fix(fix_req(&env, ReplacePolicy::UserConfirmed, vec![id], &["claude"])).unwrap();
-    assert!(matches!(single(&report).outcome, FixOutcome::Applied), "{:?}", report.results);
+    let report = fix(fix_req(
+        &env,
+        ReplacePolicy::UserConfirmed,
+        vec![id],
+        &["claude"],
+    ))
+    .unwrap();
+    assert!(
+        matches!(single(&report).outcome, FixOutcome::Applied),
+        "{:?}",
+        report.results
+    );
 
     // 中央库正本（frontmatter name 优先），原位解析到正本。
     let canonical = env.central_root.join("stray-skill");
     assert!(canonical.join("SKILL.md").is_file());
-    assert!(stray.join("SKILL.md").is_file(), "原位内容可达（链接或副本）");
+    assert!(
+        stray.join("SKILL.md").is_file(),
+        "原位内容可达（链接或副本）"
+    );
     assert_eq!(
         env.fs.canonicalize(&stray).unwrap(),
         env.fs.canonicalize(&canonical).unwrap(),
@@ -132,7 +174,10 @@ fn unmanaged_real_dir_adopt_needs_confirmation_then_applies() {
     assert_eq!(targets[0].path, stray);
     // 收编后 doctor 不再报该目录。
     assert!(
-        run_doctor(&env, &["claude"]).issues.iter().all(|i| i.discrepancy.path != stray),
+        run_doctor(&env, &["claude"])
+            .issues
+            .iter()
+            .all(|i| i.discrepancy.path != stray),
         "{:?}",
         run_doctor(&env, &["claude"]).issues
     );
@@ -172,20 +217,38 @@ fn broken_link_rebuilds_under_any_policy() {
     env.make_central_skill("alpha", &[]);
     env.register("alpha", &[("claude", SyncMode::Symlink, None)]);
     // 链接指向已删除的旧正本路径 → BrokenLink（规则 2 重建匹配）。
-    env.make_broken_link(&env.central_root.join("alpha-old"), &env.target_path("claude", "alpha"));
+    env.make_broken_link(
+        &env.central_root.join("alpha-old"),
+        &env.target_path("claude", "alpha"),
+    );
     let path = env.target_path("claude", "alpha");
     let id = issue_id(&env, &["claude"], DiscrepancyKind::BrokenLink, &path);
 
     // 链接无数据：NoClobber 也放行重建。
-    let report = fix(fix_req(&env, ReplacePolicy::NoClobber, vec![id], &["claude"])).unwrap();
-    assert!(matches!(single(&report).outcome, FixOutcome::Applied), "{:?}", report.results);
+    let report = fix(fix_req(
+        &env,
+        ReplacePolicy::NoClobber,
+        vec![id],
+        &["claude"],
+    ))
+    .unwrap();
+    assert!(
+        matches!(single(&report).outcome, FixOutcome::Applied),
+        "{:?}",
+        report.results
+    );
 
     assert!(path.join("SKILL.md").is_file(), "重建后内容可达");
     assert_eq!(
         env.fs.canonicalize(&path).unwrap(),
-        env.fs.canonicalize(&env.central_root.join("alpha")).unwrap()
+        env.fs
+            .canonicalize(&env.central_root.join("alpha"))
+            .unwrap()
     );
-    assert!(run_doctor(&env, &["claude"]).issues.is_empty(), "重建后健康");
+    assert!(
+        run_doctor(&env, &["claude"]).issues.is_empty(),
+        "重建后健康"
+    );
 }
 
 #[test]
@@ -196,17 +259,47 @@ fn unmatched_broken_link_remove_is_gated() {
     let id = issue_id(&env, &["claude"], DiscrepancyKind::BrokenLink, &path);
 
     // NoClobber：影响面预览，链接未动。
-    let report = fix(fix_req(&env, ReplacePolicy::NoClobber, vec![id.clone()], &["claude"])).unwrap();
-    assert!(matches!(single(&report).outcome, FixOutcome::NeedsConfirmation { .. }), "{:?}", report.results);
+    let report = fix(fix_req(
+        &env,
+        ReplacePolicy::NoClobber,
+        vec![id.clone()],
+        &["claude"],
+    ))
+    .unwrap();
     assert!(
-        matches!(env.linker.link_kind(&path).unwrap(), LinkKind::Symlink | LinkKind::Junction),
+        matches!(
+            single(&report).outcome,
+            FixOutcome::NeedsConfirmation { .. }
+        ),
+        "{:?}",
+        report.results
+    );
+    assert!(
+        matches!(
+            env.linker.link_kind(&path).unwrap(),
+            LinkKind::Symlink | LinkKind::Junction
+        ),
         "确认前链接未动"
     );
 
     // UserConfirmed：入 trash。
-    let report = fix(fix_req(&env, ReplacePolicy::UserConfirmed, vec![id], &["claude"])).unwrap();
-    assert!(matches!(single(&report).outcome, FixOutcome::Applied), "{:?}", report.results);
-    assert_eq!(env.linker.link_kind(&path).unwrap(), LinkKind::NotALink, "链接已移除");
+    let report = fix(fix_req(
+        &env,
+        ReplacePolicy::UserConfirmed,
+        vec![id],
+        &["claude"],
+    ))
+    .unwrap();
+    assert!(
+        matches!(single(&report).outcome, FixOutcome::Applied),
+        "{:?}",
+        report.results
+    );
+    assert_eq!(
+        env.linker.link_kind(&path).unwrap(),
+        LinkKind::NotALink,
+        "链接已移除"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -223,12 +316,35 @@ fn foreign_link_remove_is_gated() {
     env.make_link(&elsewhere, &path);
     let id = issue_id(&env, &["claude"], DiscrepancyKind::ForeignLink, &path);
 
-    let report = fix(fix_req(&env, ReplacePolicy::NoClobber, vec![id.clone()], &["claude"])).unwrap();
-    assert!(matches!(single(&report).outcome, FixOutcome::NeedsConfirmation { .. }), "{:?}", report.results);
+    let report = fix(fix_req(
+        &env,
+        ReplacePolicy::NoClobber,
+        vec![id.clone()],
+        &["claude"],
+    ))
+    .unwrap();
+    assert!(
+        matches!(
+            single(&report).outcome,
+            FixOutcome::NeedsConfirmation { .. }
+        ),
+        "{:?}",
+        report.results
+    );
     assert!(path.exists(), "确认前链接未动");
 
-    let report = fix(fix_req(&env, ReplacePolicy::UserConfirmed, vec![id], &["claude"])).unwrap();
-    assert!(matches!(single(&report).outcome, FixOutcome::Applied), "{:?}", report.results);
+    let report = fix(fix_req(
+        &env,
+        ReplacePolicy::UserConfirmed,
+        vec![id],
+        &["claude"],
+    ))
+    .unwrap();
+    assert!(
+        matches!(single(&report).outcome, FixOutcome::Applied),
+        "{:?}",
+        report.results
+    );
     assert!(!path.exists(), "链接已入 trash");
     assert!(elsewhere.join("keep.txt").is_file(), "链接目标本身不动");
 }
@@ -246,8 +362,18 @@ fn missing_target_redeploys_without_confirmation() {
     let id = issue_id(&env, &["claude"], DiscrepancyKind::MissingTarget, &path);
 
     // Absent 目标无数据可失：NoClobber 直接放行。
-    let report = fix(fix_req(&env, ReplacePolicy::NoClobber, vec![id], &["claude"])).unwrap();
-    assert!(matches!(single(&report).outcome, FixOutcome::Applied), "{:?}", report.results);
+    let report = fix(fix_req(
+        &env,
+        ReplacePolicy::NoClobber,
+        vec![id],
+        &["claude"],
+    ))
+    .unwrap();
+    assert!(
+        matches!(single(&report).outcome, FixOutcome::Applied),
+        "{:?}",
+        report.results
+    );
     assert_eq!(
         env.fs.canonicalize(&path).unwrap(),
         env.fs.canonicalize(&env.central_root.join("beta")).unwrap()
@@ -271,7 +397,11 @@ fn missing_target_copy_requires_index_store() {
         dry_run: false,
     };
     let report = fix(req).unwrap();
-    assert!(matches!(single(&report).outcome, FixOutcome::Skipped { .. }), "{:?}", report.results);
+    assert!(
+        matches!(single(&report).outcome, FixOutcome::Skipped { .. }),
+        "{:?}",
+        report.results
+    );
     assert!(!path.exists(), "无索引存储不动盘");
 }
 
@@ -286,16 +416,34 @@ fn unrecorded_deployment_registers_record() {
     env.register("gamma", &[]); // skill 有、target 记录无
     let path = env.target_path("claude", "gamma");
     env.make_link(&env.central_root.join("gamma"), &path);
-    let id = issue_id(&env, &["claude"], DiscrepancyKind::UnrecordedDeployment, &path);
+    let id = issue_id(
+        &env,
+        &["claude"],
+        DiscrepancyKind::UnrecordedDeployment,
+        &path,
+    );
 
     // 补登记不动用户数据：NoClobber 也放行。
-    let report = fix(fix_req(&env, ReplacePolicy::NoClobber, vec![id], &["claude"])).unwrap();
-    assert!(matches!(single(&report).outcome, FixOutcome::Applied), "{:?}", report.results);
+    let report = fix(fix_req(
+        &env,
+        ReplacePolicy::NoClobber,
+        vec![id],
+        &["claude"],
+    ))
+    .unwrap();
+    assert!(
+        matches!(single(&report).outcome, FixOutcome::Applied),
+        "{:?}",
+        report.results
+    );
     let targets = env.store.targets();
     assert_eq!(targets.len(), 1);
     assert_eq!(targets[0].path, path);
     assert_eq!(targets[0].mode, SyncMode::Symlink);
-    assert!(run_doctor(&env, &["claude"]).issues.is_empty(), "补登记后健康");
+    assert!(
+        run_doctor(&env, &["claude"]).issues.is_empty(),
+        "补登记后健康"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -313,18 +461,50 @@ fn copy_drift_updates_after_confirmation() {
     std::fs::write(path.join("SKILL.md"), b"---\nname: delta\n---\nuser edited").unwrap();
     let id = issue_id(&env, &["codex"], DiscrepancyKind::CopyDrift, &path);
 
-    let report = fix(fix_req(&env, ReplacePolicy::NoClobber, vec![id.clone()], &["codex"])).unwrap();
-    assert!(matches!(single(&report).outcome, FixOutcome::NeedsConfirmation { .. }), "{:?}", report.results);
+    let report = fix(fix_req(
+        &env,
+        ReplacePolicy::NoClobber,
+        vec![id.clone()],
+        &["codex"],
+    ))
+    .unwrap();
+    assert!(
+        matches!(
+            single(&report).outcome,
+            FixOutcome::NeedsConfirmation { .. }
+        ),
+        "{:?}",
+        report.results
+    );
     assert!(path.join("SKILL.md").is_file(), "确认前副本不动");
 
-    let report = fix(fix_req(&env, ReplacePolicy::UserConfirmed, vec![id], &["codex"])).unwrap();
-    assert!(matches!(single(&report).outcome, FixOutcome::Applied), "{:?}", report.results);
+    let report = fix(fix_req(
+        &env,
+        ReplacePolicy::UserConfirmed,
+        vec![id],
+        &["codex"],
+    ))
+    .unwrap();
+    assert!(
+        matches!(single(&report).outcome, FixOutcome::Applied),
+        "{:?}",
+        report.results
+    );
     // 副本已从正本更新（tracked copy 带来源标记）。
     assert!(path.join("run.sh").is_file());
-    assert!(path.join(".skillbox-source.json").is_file(), "tracked copy 带来源标记");
-    assert!(std::fs::read_to_string(path.join("SKILL.md")).unwrap().contains("body of delta"));
+    assert!(
+        path.join(".skillbox-source.json").is_file(),
+        "tracked copy 带来源标记"
+    );
+    assert!(std::fs::read_to_string(path.join("SKILL.md"))
+        .unwrap()
+        .contains("body of delta"));
     // source_hash 已刷新 → doctor 不再报 CopyDrift。
-    assert!(run_doctor(&env, &["codex"]).issues.is_empty(), "{:?}", run_doctor(&env, &["codex"]).issues);
+    assert!(
+        run_doctor(&env, &["codex"]).issues.is_empty(),
+        "{:?}",
+        run_doctor(&env, &["codex"]).issues
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -334,9 +514,13 @@ fn copy_drift_updates_after_confirmation() {
 #[test]
 fn unknown_issue_id_is_skipped() {
     let env = HealthTestEnv::new();
-    let report =
-        fix(fix_req(&env, ReplacePolicy::UserConfirmed, vec![IssueId("bogus:foo:bar".into())], &["claude"]))
-            .unwrap();
+    let report = fix(fix_req(
+        &env,
+        ReplacePolicy::UserConfirmed,
+        vec![IssueId("bogus:foo:bar".into())],
+        &["claude"],
+    ))
+    .unwrap();
     match &single(&report).outcome {
         FixOutcome::Skipped { reason } => assert!(reason.contains("已不存在"), "{reason}"),
         other => panic!("应 Skipped: {other:?}"),
@@ -350,10 +534,19 @@ fn duplicate_item_id_is_ignored() {
     env.register("beta", &[("claude", SyncMode::Symlink, None)]);
     let path = env.target_path("claude", "beta");
     let id = issue_id(&env, &["claude"], DiscrepancyKind::MissingTarget, &path);
-    let report =
-        fix(fix_req(&env, ReplacePolicy::NoClobber, vec![id.clone(), id], &["claude"])).unwrap();
+    let report = fix(fix_req(
+        &env,
+        ReplacePolicy::NoClobber,
+        vec![id.clone(), id],
+        &["claude"],
+    ))
+    .unwrap();
     assert_eq!(report.results.len(), 2);
-    assert!(matches!(report.results[0].outcome, FixOutcome::Applied), "{:?}", report.results);
+    assert!(
+        matches!(report.results[0].outcome, FixOutcome::Applied),
+        "{:?}",
+        report.results
+    );
     match &report.results[1].outcome {
         FixOutcome::Skipped { reason } => assert!(reason.contains("重复"), "{reason}"),
         other => panic!("重复 id 应 Skipped: {other:?}"),
@@ -369,7 +562,13 @@ fn fix_uses_live_disk_state_not_doctor_snapshot() {
     let id = issue_id(&env, &["claude"], DiscrepancyKind::UnmanagedRealDir, &stray);
     // doctor 之后磁盘已变：目录被用户删除。
     std::fs::remove_dir_all(&stray).unwrap();
-    let report = fix(fix_req(&env, ReplacePolicy::UserConfirmed, vec![id], &["claude"])).unwrap();
+    let report = fix(fix_req(
+        &env,
+        ReplacePolicy::UserConfirmed,
+        vec![id],
+        &["claude"],
+    ))
+    .unwrap();
     match &single(&report).outcome {
         FixOutcome::Skipped { reason } => assert!(reason.contains("已不存在"), "{reason}"),
         other => panic!("问题消失应 Skipped: {other:?}"),

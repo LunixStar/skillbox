@@ -1,6 +1,7 @@
-/// 工具品牌图标（REVIEW #4）：优先渲染打包的品牌图标资源
-///（来源 skills-manager public/agent-icons，MIT License），
-/// 资产缺失时回退为按 id 着色的首字母色块。
+/// 工具品牌图标（REVIEW #4 / v1.2 #1）：优先渲染打包的品牌图标资源
+///（主体来自 skills-manager public/agent-icons，MIT License；trae 为
+/// simple-icons 官方最新稿注入品牌色 #32F08C；devecocode 为华为 DevEco
+/// 官方品牌标志），资产缺失时回退为按 id 着色的首字母色块。
 
 const ASSETS: Record<string, string> = {
   adal: "/agent-icons/adal.png",
@@ -17,10 +18,13 @@ const ASSETS: Record<string, string> = {
   cortex: "/agent-icons/cortex.png",
   crush: "/agent-icons/crush.png",
   cursor: "/agent-icons/cursor.png",
+  devecocode: "/agent-icons/devecocode.svg",
   deepagents: "/agent-icons/deepagents.png",
   droid: "/agent-icons/droid.svg",
+  deepseek_harness: "/agent-icons/deepseek_harness.svg",
   firebender: "/agent-icons/firebender.svg",
   gemini_cli: "/agent-icons/gemini_cli.svg",
+  gitlab_duo: "/agent-icons/gitlab_duo.svg",
   github_copilot: "/agent-icons/github_copilot.png",
   goose: "/agent-icons/goose.png",
   grok: "/agent-icons/grok.svg",
@@ -32,6 +36,7 @@ const ASSETS: Record<string, string> = {
   kiro: "/agent-icons/kiro.svg",
   kode: "/agent-icons/kode.png",
   mcpjam: "/agent-icons/mcpjam.png",
+  minimax_code: "/agent-icons/minimax_code.png",
   mistral_vibe: "/agent-icons/mistral_vibe.svg",
   mux: "/agent-icons/mux.png",
   neovate: "/agent-icons/neovate.png",
@@ -48,12 +53,20 @@ const ASSETS: Record<string, string> = {
   trae: "/agent-icons/trae.svg",
   warp: "/agent-icons/warp.svg",
   windsurf: "/agent-icons/windsurf.svg",
+  workbuddy: "/agent-icons/workbuddy.png",
+  zcode: "/agent-icons/zcode.svg",
   zencoder: "/agent-icons/zencoder.png",
+  zed: "/agent-icons/zed.svg",
 };
 
 /// 图标 id → 资产 id 别名（合并声明工具共用品牌资产）。
 const ALIASES: Record<string, string> = {
   omp_agent: "oh_my_pi",
+  /// OpenClaw 生态衍生（QClaw / EasyClaw / AutoClaw）无独立 Logo，
+  /// 沿用供应商 OpenClaw 品牌图标（v1.2 用户确认）。
+  qclaw: "openclaw",
+  easyclaw: "openclaw",
+  autoclaw: "openclaw",
 };
 
 function assetOf(icon: string): string | undefined {

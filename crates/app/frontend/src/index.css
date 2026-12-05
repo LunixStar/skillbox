@@ -26,6 +26,25 @@
   --sb-dur-page: 200ms;
 }
 
+/* 深色主题（REVIEW C.2 #9）：只覆盖令牌，组件样式零改动 */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --sb-primary: #5c9ff5;
+  --sb-primary-hover: #6faaf7;
+  --sb-primary-active: #4a8fe8;
+  --sb-primary-soft: #1c2a3d;
+  --sb-highlight: #56c8f0;
+  --sb-page: #1d2530;
+  --sb-surface: #141a22;
+  --sb-line: #2c3644;
+  --sb-ink: #e4e9f0;
+  --sb-ink-secondary: #a3aebc;
+  --sb-ink-faint: #6f7a89;
+  --sb-danger: #f0716a;
+  --sb-success: #43bd7d;
+  --sb-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
 @layer base {
   body {
     font-family: -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
@@ -219,6 +238,16 @@
 .sb-diag-warn {
   background: rgba(59, 142, 240, 0.07);
   box-shadow: inset 3px 0 0 var(--sb-primary);
+}
+
+/* 只读双栏 diff（REVIEW C.2 #7）：删除行 / 新增行底色 + 左缘指示 */
+.sb-diff-del {
+  background: rgba(229, 84, 75, 0.08);
+  box-shadow: inset 2px 0 0 var(--sb-danger);
+}
+.sb-diff-add {
+  background: rgba(47, 164, 106, 0.08);
+  box-shadow: inset 2px 0 0 var(--sb-success);
 }
 
 /* §11.2 硬约束：prefers-reduced-motion 下关闭全部非必要动画 */

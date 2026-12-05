@@ -11,11 +11,12 @@
 //! - `system_open_path` 只接受后端生成的路径 id（防路径穿越）。
 //! - ipc 不直接调 adapters 拼路径，环境解析一律走 engine（§2.1）。
 //!
-//! 命令面（§8，共 32 个 = 上限）：
+//! 命令面（§8 + §15 修订记录 v1.3 / v1.4：上限 32 → 36，现 36 个，封顶）：
 //! ```text
 //! scan    : start / cancel / status                    (3)
 //! library : list / targets / get / install_local / install_git / remove
-//!           / doc_read / doc_write / doc_validate      (9)
+//!           / doc_read / doc_write / doc_validate / tags_list / tags_set (11)
+//! presets : list / mut                                 (2)
 //! deploy  : apply / revoke / set_mode                  (3)
 //! tools   : list / set_enabled                         (2)
 //! doctor  : run / fix                                  (2)
@@ -26,13 +27,14 @@
 //! updates : check / apply                              (2)
 //! ```
 //!
-//! 占位命令（结构化"尚未实现"错误，v1 收尾仍未实装）：
-//! 仅 `system_logs_export`（panels / updates 已在 Step 9-11 实装）。
+//! 占位命令：无。`presets_mut` 为合并式 CRUD（upsert | delete 共用一条，
+//! 应用预设走既有 `deploy_apply`，不再新增命令）。
 
 mod deploy;
 mod doctor;
 mod library;
 mod panels;
+mod presets;
 mod scan;
 mod settings;
 mod state;
@@ -53,7 +55,7 @@ pub fn register<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder
         scan::scan_start,
         scan::scan_cancel,
         scan::scan_status,
-        // library（9）
+        // library（11）
         library::library_list,
         library::library_targets,
         library::library_get,
@@ -63,6 +65,11 @@ pub fn register<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder
         library::library_doc_read,
         library::library_doc_write,
         library::library_doc_validate,
+        library::library_tags_list,
+        library::library_tags_set,
+        // presets（2，§15 v1.4）
+        presets::presets_list,
+        presets::presets_mut,
         // deploy（3）
         deploy::deploy_apply,
         deploy::deploy_revoke,

@@ -30,8 +30,12 @@ pub fn deploy(req: DeployRequest<'_>) -> AppResult<DeployReport> {
     let mut classified = Vec::with_capacity(req.targets.len());
     let mut conflicts = Vec::new();
     for target in &req.targets {
-        let state =
-            classify_target(req.fs.as_ref(), req.linker.as_ref(), &req.source, &target.path)?;
+        let state = classify_target(
+            req.fs.as_ref(),
+            req.linker.as_ref(),
+            &req.source,
+            &target.path,
+        )?;
         if !overwrite_authorized(state, &req.policy) {
             conflicts.push(PathConflict {
                 path: target.path.clone(),
@@ -57,7 +61,10 @@ pub fn deploy(req: DeployRequest<'_>) -> AppResult<DeployReport> {
             outcome,
         });
     }
-    Ok(DeployReport { skill_id: req.skill_id, results })
+    Ok(DeployReport {
+        skill_id: req.skill_id,
+        results,
+    })
 }
 
 /// 单目标执行：执行期重分类（TOCTOU 防护）→ 幂等检查 → 再授权 →
@@ -79,7 +86,9 @@ fn deploy_one(
     ) {
         Ok(s) => s,
         Err(e) => {
-            return ToolDeployOutcome::Failed { reason: format!("执行时目标分类失败: {e}") };
+            return ToolDeployOutcome::Failed {
+                reason: format!("执行时目标分类失败: {e}"),
+            };
         }
     };
 
@@ -101,7 +110,11 @@ fn deploy_one(
 
     let tmp = match fresh_tmp(req.fs.as_ref(), req.clock.as_ref(), &target.path) {
         Ok(t) => t,
-        Err(e) => return ToolDeployOutcome::Failed { reason: format!("创建临时路径失败: {e}") },
+        Err(e) => {
+            return ToolDeployOutcome::Failed {
+                reason: format!("创建临时路径失败: {e}"),
+            }
+        }
     };
 
     // 阶段一：全部可失败的重活先落在 tmp 上（旧目标尚未被触动）。
@@ -123,14 +136,17 @@ fn deploy_one(
                 }
             }
         }
-        SyncMode::Copy => match stage_copy(req.fs.as_ref(), req.clock.as_ref(), &req.source, &tmp)
-        {
-            Ok(()) => SyncMode::Copy,
-            Err(e) => {
-                cleanup_tmp(req.fs.as_ref(), req.linker.as_ref(), &tmp);
-                return ToolDeployOutcome::Failed { reason: format!("部署准备失败: {e}") };
+        SyncMode::Copy => {
+            match stage_copy(req.fs.as_ref(), req.clock.as_ref(), &req.source, &tmp) {
+                Ok(()) => SyncMode::Copy,
+                Err(e) => {
+                    cleanup_tmp(req.fs.as_ref(), req.linker.as_ref(), &tmp);
+                    return ToolDeployOutcome::Failed {
+                        reason: format!("部署准备失败: {e}"),
+                    };
+                }
             }
-        },
+        }
     };
 
     // 阶段二：旧目标整体进 trash（v1 无硬删除，§5.3）。
@@ -188,8 +204,12 @@ pub fn undeploy(req: UndeployRequest) -> AppResult<UndeployReport> {
     let mut classified = Vec::with_capacity(req.targets.len());
     let mut conflicts = Vec::new();
     for target in &req.targets {
-        let state =
-            classify_target(req.fs.as_ref(), req.linker.as_ref(), &req.source, &target.path)?;
+        let state = classify_target(
+            req.fs.as_ref(),
+            req.linker.as_ref(),
+            &req.source,
+            &target.path,
+        )?;
         match state {
             TargetState::Absent | TargetState::LinkToSource => {}
             TargetState::RealDir => {
@@ -232,7 +252,10 @@ pub fn undeploy(req: UndeployRequest) -> AppResult<UndeployReport> {
             outcome,
         });
     }
-    Ok(UndeployReport { skill_id: req.skill_id, results })
+    Ok(UndeployReport {
+        skill_id: req.skill_id,
+        results,
+    })
 }
 
 /// 单目标执行：执行期重分类，现状与 precheck 预期一致才动盘。
@@ -249,18 +272,24 @@ fn undeploy_one(
     ) {
         Ok(s) => s,
         Err(e) => {
-            return ToolUndeployOutcome::Failed { reason: format!("执行时目标分类失败: {e}") };
+            return ToolUndeployOutcome::Failed {
+                reason: format!("执行时目标分类失败: {e}"),
+            };
         }
     };
 
     // 目标已消失：幂等终态，不算失败（undeploy 可安全重放）。
     if current == TargetState::Absent {
-        return ToolUndeployOutcome::Skipped { reason: "already_absent".to_string() };
+        return ToolUndeployOutcome::Skipped {
+            reason: "already_absent".to_string(),
+        };
     }
 
     // 现状与 precheck 预期不符：绝不按快照删除（TOCTOU 防护）。
     if current != expected {
-        return ToolUndeployOutcome::Skipped { reason: "state_changed".to_string() };
+        return ToolUndeployOutcome::Skipped {
+            reason: "state_changed".to_string(),
+        };
     }
 
     match expected {
@@ -268,7 +297,9 @@ fn undeploy_one(
         TargetState::RealDir => {
             // precheck 已验过标记；执行时标记可能又被动过，重验一次。
             if !is_our_copy(req.fs.as_ref(), &req.source, &target.path) {
-                return ToolUndeployOutcome::Skipped { reason: "state_changed".to_string() };
+                return ToolUndeployOutcome::Skipped {
+                    reason: "state_changed".to_string(),
+                };
             }
             remove_target_to_trash(req, &target.path)
         }
@@ -286,6 +317,8 @@ fn remove_target_to_trash(req: &UndeployRequest, path: &Path) -> ToolUndeployOut
     let _mute = MuteGuard::new(req.watcher.as_ref());
     match move_to_trash(req.fs.as_ref(), req.clock.as_ref(), &req.trash_root, path) {
         Ok(_) => ToolUndeployOutcome::Removed,
-        Err(e) => ToolUndeployOutcome::Failed { reason: format!("移入 trash 失败: {e}") },
+        Err(e) => ToolUndeployOutcome::Failed {
+            reason: format!("移入 trash 失败: {e}"),
+        },
     }
 }

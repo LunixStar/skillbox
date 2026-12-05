@@ -76,11 +76,8 @@ export default function Sidebar({ view, onSelect, showDev = false }: SidebarProp
   const { t } = useI18n();
   return (
     <aside className="flex w-48 shrink-0 flex-col border-r border-line bg-page">
-      <div className="px-4 pt-5 pb-3">
-        <div className="text-sm font-semibold text-ink">SkillBox</div>
-        <div className="mt-0.5 text-xs text-ink-faint">{t("sidebar.subtitle")}</div>
-      </div>
-      <nav className="flex-1 space-y-0.5 px-2">
+      {/* 应用名 / 副标题已上移至自绘标题栏（v1.2 无边框窗口）。 */}
+      <nav className="flex-1 space-y-0.5 px-2 pt-4">
         {MAIN_NAV.map((item) => (
           <NavButton key={item.key} item={item} active={view === item.key} onSelect={() => onSelect(item.key)} />
         ))}

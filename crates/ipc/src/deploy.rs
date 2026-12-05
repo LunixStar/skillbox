@@ -25,7 +25,16 @@ pub fn deploy_apply(
     let dirs = resolve_dirs(&state, &tools)?;
     let index = state.index_view()?;
     let ctx = state.ops_context();
-    deploy_to_tools(skill_id, &dirs, mode, overwrite, dry_run, &index, &ctx)
+    let outcome = deploy_to_tools(skill_id, &dirs, mode, overwrite, dry_run, &index, &ctx)?;
+    if !dry_run {
+        let name = skill_name(&state, skill_id);
+        state.log_event(
+            "deploy",
+            &name,
+            &format!("部署到 {}（mode = {:?}）", tools.join(", "), mode),
+        );
+    }
+    Ok(outcome)
 }
 
 /// `tools` 为空 = 全部已记录工具（引擎语义）。
@@ -39,7 +48,17 @@ pub fn deploy_revoke(
     let tools: Vec<ToolId> = tools.into_iter().map(ToolId).collect();
     let index = state.index_view()?;
     let ctx = state.ops_context();
-    revoke(skill_id, &tools, dry_run, &index, &ctx)
+    let outcome = revoke(skill_id, &tools, dry_run, &index, &ctx)?;
+    if !dry_run {
+        let name = skill_name(&state, skill_id);
+        let cleared = tools
+            .iter()
+            .map(|t| t.0.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        state.log_event("revoke", &name, &format!("取消部署: {cleared}"));
+    }
+    Ok(outcome)
 }
 
 #[tauri::command]
@@ -54,7 +73,27 @@ pub fn deploy_set_mode(
     let tool = ToolId(tool);
     let index = state.index_view()?;
     let ctx = state.ops_context();
-    engine_set_mode(skill_id, tool, mode, dry_run, &index, &ctx)
+    let outcome = engine_set_mode(skill_id, tool.clone(), mode, dry_run, &index, &ctx)?;
+    if !dry_run {
+        let name = skill_name(&state, skill_id);
+        state.log_event(
+            "set_mode",
+            &name,
+            &format!("{} 切换为 {:?} 模式", tool.0, mode),
+        );
+    }
+    Ok(outcome)
+}
+
+/// 日志用 skill 名（best-effort：查不到用 `skill #id`）。
+fn skill_name(state: &AppState, skill_id: SkillId) -> String {
+    state
+        .store
+        .get_skill(skill_id)
+        .ok()
+        .flatten()
+        .map(|m| m.name)
+        .unwrap_or_else(|| format!("skill #{}", skill_id.0))
 }
 
 /// §4.3 硬约束守卫：`extra_scan_dirs`（插件缓存）内的 skill 只允许发现与

@@ -84,14 +84,15 @@ impl fmt::Debug for FixRequest<'_> {
 pub fn fix(req: FixRequest<'_>) -> AppResult<FixReport> {
     let disk = inspect_disk(&req.ctx, None)?;
     let live = reconcile(&disk, &req.ctx.index);
-    let by_id: HashMap<String, &Discrepancy> =
-        live.iter().map(|d| (d.issue_id().0, d)).collect();
+    let by_id: HashMap<String, &Discrepancy> = live.iter().map(|d| (d.issue_id().0, d)).collect();
 
     let mut results = Vec::with_capacity(req.items.len());
     let mut handled: HashSet<String> = HashSet::new();
     for item in &req.items {
         let outcome = if !handled.insert(item.0.clone()) {
-            FixOutcome::Skipped { reason: "重复传入的问题 id，已忽略".to_string() }
+            FixOutcome::Skipped {
+                reason: "重复传入的问题 id，已忽略".to_string(),
+            }
         } else if let Some(d) = by_id.get(item.0.as_str()) {
             if req.dry_run {
                 dry_run_outcome(d)
@@ -99,9 +100,14 @@ pub fn fix(req: FixRequest<'_>) -> AppResult<FixReport> {
                 execute_item(&req, d)
             }
         } else {
-            FixOutcome::Skipped { reason: "问题已不存在（磁盘现状已变化）".to_string() }
+            FixOutcome::Skipped {
+                reason: "问题已不存在（磁盘现状已变化）".to_string(),
+            }
         };
-        results.push(FixResult { issue_id: item.clone(), outcome });
+        results.push(FixResult {
+            issue_id: item.clone(),
+            outcome,
+        });
     }
     Ok(FixReport { results })
 }
@@ -116,21 +122,29 @@ fn dry_run_outcome(d: &Discrepancy) -> FixOutcome {
         DiscrepancyKind::DuplicateName => FixOutcome::Skipped {
             reason: "同名目录需人工挑选正本，fix 不自动处理".to_string(),
         },
-        DiscrepancyKind::UnmanagedRealDir => FixOutcome::NeedsConfirmation { reason: adopt_impact(d) },
-        DiscrepancyKind::ForeignLink => FixOutcome::NeedsConfirmation { reason: remove_link_impact(d) },
+        DiscrepancyKind::UnmanagedRealDir => FixOutcome::NeedsConfirmation {
+            reason: adopt_impact(d),
+        },
+        DiscrepancyKind::ForeignLink => FixOutcome::NeedsConfirmation {
+            reason: remove_link_impact(d),
+        },
         DiscrepancyKind::BrokenLink if matches!(d.suggested_fix, SuggestedFix::RebuildLink) => {
             FixOutcome::NeedsConfirmation {
                 reason: format!("将重建指向中央库正本的链接 {}", d.path.display()),
             }
         }
-        DiscrepancyKind::BrokenLink => FixOutcome::NeedsConfirmation { reason: remove_broken_impact(d) },
+        DiscrepancyKind::BrokenLink => FixOutcome::NeedsConfirmation {
+            reason: remove_broken_impact(d),
+        },
         DiscrepancyKind::MissingTarget => FixOutcome::NeedsConfirmation {
             reason: format!("将重新部署缺失的目标 {}", d.path.display()),
         },
         DiscrepancyKind::UnrecordedDeployment => FixOutcome::NeedsConfirmation {
             reason: format!("将补登记部署记录 {}", d.path.display()),
         },
-        DiscrepancyKind::CopyDrift => FixOutcome::NeedsConfirmation { reason: update_copy_impact(d) },
+        DiscrepancyKind::CopyDrift => FixOutcome::NeedsConfirmation {
+            reason: update_copy_impact(d),
+        },
     }
 }
 

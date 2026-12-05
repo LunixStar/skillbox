@@ -1131,8 +1131,10 @@ mod tests {
     #[test]
     fn grouped_by_form_factor_matches_v11_plan() {
         let groups = grouped_by_form_factor();
-        let summary: Vec<(FormFactor, usize)> =
-            groups.iter().map(|(ff, members)| (*ff, members.len())).collect();
+        let summary: Vec<(FormFactor, usize)> = groups
+            .iter()
+            .map(|(ff, members)| (*ff, members.len()))
+            .collect();
         assert_eq!(
             summary,
             vec![
@@ -1161,7 +1163,11 @@ mod tests {
                 "{} 解析路径不得为空",
                 adapter.id
             );
-            assert!(!adapter.display_name.is_empty(), "{} 展示名不得为空", adapter.id);
+            assert!(
+                !adapter.display_name.is_empty(),
+                "{} 展示名不得为空",
+                adapter.id
+            );
             assert!(!adapter.icon.is_empty(), "{} 图标 id 不得为空", adapter.id);
         }
     }
@@ -1189,7 +1195,10 @@ mod tests {
     fn hermes_is_recursive_scan() {
         assert!(find("hermes").unwrap().recursive_scan);
         // 其余工具一律非递归
-        assert!(ALL.iter().filter(|a| a.id != "hermes").all(|a| !a.recursive_scan));
+        assert!(ALL
+            .iter()
+            .filter(|a| a.id != "hermes")
+            .all(|a| !a.recursive_scan));
     }
 
     /// 重叠工具以 skills-manager 实证路径为准（v1.1 更新的六项）。
@@ -1230,14 +1239,20 @@ mod tests {
             deveco.global_skills_dirs,
             &[".config/deveco/skills", ".local/share/deveco/skills"]
         );
-        assert_eq!(deveco.detect_paths, &[".config/deveco", ".local/share/deveco"]);
+        assert_eq!(
+            deveco.detect_paths,
+            &[".config/deveco", ".local/share/deveco"]
+        );
     }
 
     /// WorkBuddy 合并声明：国内版 + 海外版双候选根（沿 Trae 先例）。
     #[test]
     fn workbuddy_merges_domestic_and_overseas() {
         let wb = find("workbuddy").unwrap();
-        assert_eq!(wb.global_skills_dirs, &[".workbuddy/skills", ".workbuddy-ai/skills"]);
+        assert_eq!(
+            wb.global_skills_dirs,
+            &[".workbuddy/skills", ".workbuddy-ai/skills"]
+        );
         assert_eq!(wb.detect_paths, &[".workbuddy", ".workbuddy-ai"]);
     }
 }

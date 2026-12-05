@@ -34,7 +34,10 @@ fn ops_ctx_with_fs(env: &HealthTestEnv, fs: Arc<dyn FileSystem>) -> OpsContext {
 }
 
 fn dir_of(env: &HealthTestEnv, tool: &str) -> ToolDeployDir {
-    ToolDeployDir { tool_id: ToolId(tool.into()), dir: env.skills_dir(tool) }
+    ToolDeployDir {
+        tool_id: ToolId(tool.into()),
+        dir: env.skills_dir(tool),
+    }
 }
 
 /// 造 skill（中央正本 + 索引行），返回 id。
@@ -58,7 +61,9 @@ fn deploy_to_tools_creates_link_and_record() {
         &ctx,
     )
     .unwrap();
-    let DeployOutcome::Applied(report) = out else { panic!("应为 Applied") };
+    let DeployOutcome::Applied(report) = out else {
+        panic!("应为 Applied")
+    };
     assert_eq!(report.results.len(), 2);
     for tool in ["claude", "codex"] {
         let target = env.target_path(tool, "alpha");
@@ -86,9 +91,16 @@ fn deploy_to_tools_dry_run_preview_zero_writes() {
         &ctx,
     )
     .unwrap();
-    let DeployOutcome::Preview(preview) = out else { panic!("应为 Preview") };
+    let DeployOutcome::Preview(preview) = out else {
+        panic!("应为 Preview")
+    };
     assert_eq!(preview.results.len(), 1);
-    assert_eq!(preview.results[0].action, DeployAction::Deploy { mode: SyncMode::Symlink });
+    assert_eq!(
+        preview.results[0].action,
+        DeployAction::Deploy {
+            mode: SyncMode::Symlink
+        }
+    );
     assert_eq!(writes.load(std::sync::atomic::Ordering::Relaxed), 0);
     assert!(!env.fs.exists(&env.target_path("claude", "alpha")));
     assert!(env.store.targets().is_empty());
@@ -132,8 +144,13 @@ fn deploy_to_tools_conflict_then_overwrite() {
         &ctx,
     )
     .unwrap();
-    let DeployOutcome::Preview(preview) = out else { panic!("应为 Preview") };
-    assert!(matches!(preview.results[0].action, DeployAction::Conflict { .. }));
+    let DeployOutcome::Preview(preview) = out else {
+        panic!("应为 Preview")
+    };
+    assert!(matches!(
+        preview.results[0].action,
+        DeployAction::Conflict { .. }
+    ));
 
     // overwrite = true：用户确认级授权，旧目录整体入 trash。
     let out = deploy_to_tools(
@@ -146,10 +163,14 @@ fn deploy_to_tools_conflict_then_overwrite() {
         &ctx,
     )
     .unwrap();
-    let DeployOutcome::Applied(report) = out else { panic!("应为 Applied") };
+    let DeployOutcome::Applied(report) = out else {
+        panic!("应为 Applied")
+    };
     assert_eq!(
         report.results[0].outcome,
-        crate::types::ToolDeployOutcome::Deployed { mode: SyncMode::Symlink }
+        crate::types::ToolDeployOutcome::Deployed {
+            mode: SyncMode::Symlink
+        }
     );
     assert!(env.fs.exists(&env.target_path("claude", "alpha")));
     assert_eq!(env.store.targets().len(), 1);
@@ -188,7 +209,9 @@ fn revoke_removes_targets_and_clears_records() {
     )
     .unwrap();
     let out = revoke(id, &[], false, &env.index_view(), &ctx).unwrap();
-    let RevokeOutcome::Applied(report) = out else { panic!("应为 Applied") };
+    let RevokeOutcome::Applied(report) = out else {
+        panic!("应为 Applied")
+    };
     assert_eq!(report.tools_cleared.len(), 2);
     assert!(!env.fs.exists(&env.target_path("claude", "alpha")));
     assert!(!env.fs.exists(&env.target_path("codex", "alpha")));
@@ -219,7 +242,9 @@ fn revoke_selected_tool_only() {
         &ctx,
     )
     .unwrap();
-    let RevokeOutcome::Applied(report) = out else { panic!("应为 Applied") };
+    let RevokeOutcome::Applied(report) = out else {
+        panic!("应为 Applied")
+    };
     assert_eq!(report.tools_cleared, vec![ToolId("claude".into())]);
     assert!(!env.fs.exists(&env.target_path("claude", "alpha")));
     assert!(env.fs.exists(&env.target_path("codex", "alpha")));
@@ -246,7 +271,9 @@ fn revoke_dry_run_preview_zero_writes() {
     let (fs, writes) = CountingFs::wrap(env.fs.clone());
     let ctx = ops_ctx_with_fs(&env, fs);
     let out = revoke(id, &[], true, &env.index_view(), &ctx).unwrap();
-    let RevokeOutcome::Preview(preview) = out else { panic!("应为 Preview") };
+    let RevokeOutcome::Preview(preview) = out else {
+        panic!("应为 Preview")
+    };
     assert_eq!(preview.results.len(), 1);
     assert_eq!(preview.results[0].action, RevokeAction::Remove);
     assert_eq!(writes.load(std::sync::atomic::Ordering::Relaxed), 0);
@@ -270,7 +297,9 @@ fn remove_skill_undeploy_keeps_central_and_skill_row() {
     )
     .unwrap();
     let out = remove_skill(id, RemoveMode::Undeploy, false, &env.index_view(), &ctx).unwrap();
-    let RemoveSkillOutcome::Applied(report) = out else { panic!("应为 Applied") };
+    let RemoveSkillOutcome::Applied(report) = out else {
+        panic!("应为 Applied")
+    };
     assert!(!report.index_deleted);
     assert_eq!(report.tools_cleared.len(), 1);
     assert!(env.fs.exists(&env.central_root.join("alpha")));
@@ -295,7 +324,9 @@ fn remove_skill_delete_trashes_central_and_deletes_index() {
     )
     .unwrap();
     let out = remove_skill(id, RemoveMode::Delete, false, &env.index_view(), &ctx).unwrap();
-    let RemoveSkillOutcome::Applied(report) = out else { panic!("应为 Applied") };
+    let RemoveSkillOutcome::Applied(report) = out else {
+        panic!("应为 Applied")
+    };
     assert!(report.index_deleted);
     assert!(report.central_trashed_to.is_some());
     assert!(!env.fs.exists(&env.central_root.join("alpha")));
@@ -325,7 +356,9 @@ fn remove_skill_delete_dry_run_zero_writes() {
     let (fs, writes) = CountingFs::wrap(env.fs.clone());
     let ctx = ops_ctx_with_fs(&env, fs);
     let out = remove_skill(id, RemoveMode::Delete, true, &env.index_view(), &ctx).unwrap();
-    let RemoveSkillOutcome::Preview(preview) = out else { panic!("应为 Preview") };
+    let RemoveSkillOutcome::Preview(preview) = out else {
+        panic!("应为 Preview")
+    };
     assert!(preview.will_delete_central);
     assert!(preview.will_delete_index);
     assert_eq!(preview.revoke.results[0].action, RevokeAction::Remove);
@@ -360,17 +393,30 @@ fn deploy_set_mode_switches_link_to_copy() {
         &ctx,
     )
     .unwrap();
-    let SetModeOutcome::Applied(report) = out else { panic!("应为 Applied") };
+    let SetModeOutcome::Applied(report) = out else {
+        panic!("应为 Applied")
+    };
     assert_eq!(
         report.results[0].outcome,
-        crate::types::ToolDeployOutcome::Deployed { mode: SyncMode::Copy }
+        crate::types::ToolDeployOutcome::Deployed {
+            mode: SyncMode::Copy
+        }
     );
     let target = env.target_path("claude", "alpha");
-    assert_eq!(env.fs.symlink_metadata(&target).unwrap().kind, EntryKind::Dir);
-    assert!(target.join(SOURCE_MARKER_FILE).exists(), "tracked copy 必须带来源标记");
+    assert_eq!(
+        env.fs.symlink_metadata(&target).unwrap().kind,
+        EntryKind::Dir
+    );
+    assert!(
+        target.join(SOURCE_MARKER_FILE).exists(),
+        "tracked copy 必须带来源标记"
+    );
     let targets = env.store.targets();
     assert_eq!(targets[0].mode, SyncMode::Copy);
-    assert!(targets[0].source_hash.is_some(), "copy 记录必须带 source_hash");
+    assert!(
+        targets[0].source_hash.is_some(),
+        "copy 记录必须带 source_hash"
+    );
 }
 
 #[test]
@@ -397,12 +443,17 @@ fn deploy_set_mode_dry_run_preview() {
         &ctx,
     )
     .unwrap();
-    let SetModeOutcome::Preview(preview) = out else { panic!("应为 Preview") };
+    let SetModeOutcome::Preview(preview) = out else {
+        panic!("应为 Preview")
+    };
     assert_eq!(preview.from, SyncMode::Symlink);
     assert_eq!(preview.to, SyncMode::Copy);
     // 磁盘仍是链接，未被切换。
     let target = env.target_path("claude", "alpha");
-    assert_eq!(env.fs.symlink_metadata(&target).unwrap().kind, EntryKind::Symlink);
+    assert_eq!(
+        env.fs.symlink_metadata(&target).unwrap().kind,
+        EntryKind::Symlink
+    );
 }
 
 #[test]

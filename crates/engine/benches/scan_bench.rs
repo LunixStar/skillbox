@@ -96,9 +96,7 @@ fn run_tier(target: usize) {
 
     let cache: Arc<Mutex<dyn ScanCache>> = Arc::new(Mutex::new(MemoryScanCache::new()));
     let make_req = || ScanRequest {
-        roots: vec![
-            ScanRoot::new(base.clone()).for_tool(ToolId("claude_code".into())),
-        ],
+        roots: vec![ScanRoot::new(base.clone()).for_tool(ToolId("claude_code".into()))],
         max_depth: 6,
         blacklist: Vec::new(),
         incremental: true,
@@ -132,6 +130,10 @@ fn run_tier(target: usize) {
         cold.skipped.len(),
         cold.warnings.len(),
     );
-    assert_eq!(cold.skills.len(), warm.skills.len(), "增量结果必须与全量一致");
+    assert_eq!(
+        cold.skills.len(),
+        warm.skills.len(),
+        "增量结果必须与全量一致"
+    );
     let _ = fs::remove_dir_all(&base);
 }

@@ -1,19 +1,13 @@
-/// 技能库页（§11.3）：搜索 · 来源过滤 · 视图切换 · 扫描按钮；
+/// 技能库页（§11.3）：搜索 · 来源/标签过滤 · 视图切换 · 扫描按钮；
 /// 卡片网格 / 列表（>300 行走自建虚拟滚动）；
-/// agent 角标常驻可见，点击即部署 / 撤销；
+/// 已部署工具以品牌图标摘要展示，部署 / 撤销统一走「部署到…」弹出面板（v1.2）；
 /// 两级删除语义：「取消部署」（正本不动）与「删除 Skill」（正本入回收站，二次确认）。
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import type { UnlistenFn } from "@tauri-apps/api/event";
-import { LayoutGrid, List, RefreshCw, Search, Unlink, Trash2 } from "lucide-react";
+import { useMemo, useState, type CSSProperties } from "react";
+import { Check, LayoutGrid, List, ListChecks, RefreshCw, Rocket, Search, Trash2 } from "lucide-react";
 import {
   ipcError,
   isReadOnlySkill,
-  listenScanEvents,
-  scanStart,
-  scanStatus,
-  type ScanProgress,
-  type ScanReport,
   type SkillMeta,
   type ToolDto,
 } from "../api/ipc";
@@ -23,27 +17,33 @@ import {
   useDeployRevoke,
   useInstallLocal,
   useLibrary,
+  usePresets,
   useRemoveSkill,
   useSecurityReport,
+  useTags,
   useTargets,
   useTools,
 } from "../api/queries";
+import { useRescan } from "../hooks/useRescan";
+import { useBatchSelect } from "../hooks/useBatchSelect";
 import VirtualList from "../components/VirtualList";
+import DeployPopover from "../components/DeployPopover";
+import BatchBar from "../components/BatchBar";
+import PresetBar from "../components/PresetBar";
+import ToolIcon from "../components/ToolIcon";
 import { RiskBadge } from "../components/SecurityKit";
 import { ScanResultModal, ScanRunningModal, TagFilterModal } from "../components/ScanModals";
 import { useToast } from "../components/Toast";
-import { Badge, Button, EmptyState, Modal, Skeleton } from "../components/ui";
+import { Badge, Button, EmptyState, Modal, Skeleton, Tag } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useQueryClient } from "@tanstack/react-query";
 import SkillDetailPage from "./SkillDetailPage";
 
 type OriginFilter = "all" | "local" | "git" | "archive";
 type ViewMode = "grid" | "list";
-type RescanState = { phase: "idle" } | { phase: "running"; live: ScanProgress | null } | { phase: "result"; report: ScanReport };
 
 type Confirm =
   | { kind: "revokeTool"; skill: SkillMeta; toolId: string }
-  | { kind: "revokeAll"; skill: SkillMeta; toolIds: string[] }
   | { kind: "delete"; skill: SkillMeta; toolIds: string[] }
   | null;
 
@@ -52,10 +52,6 @@ const ORIGIN_LABEL_KEY: Record<SkillMeta["originKind"], string> = {
   git: "common.origin.git",
   archive: "common.origin.archive",
 };
-
-function toolBadgeLabel(x: ToolDto): string {
-  return (x.icon || x.displayName).slice(0, 2);
-}
 
 /// 卡片 / 行内的风险徽章：挂载即触发纯静态扫描（后端缓存，幂等廉价）。
 function CardRiskBadge({ skillId }: { skillId: number }) {
@@ -78,10 +74,31 @@ export default function LibraryPage() {
   const [search, setSearch] = useState("");
   const [origin, setOrigin] = useState<OriginFilter>("all");
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
-  const [rescan, setRescan] = useState<RescanState>({ phase: "idle" });
   const [confirm, setConfirm] = useState<Confirm>(null);
+  const [deployPanel, setDeployPanel] = useState<{ skill: SkillMeta; x: number; y: number } | null>(null);
   const [showTags, setShowTags] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+
+  // 批量选择 + 预设（REVIEW C.2 #6/#8）：状态与动作拆至 hooks/useBatchSelect。
+  const presets = usePresets();
+  const { selectMode, selectedIds, batchBusy, toggleSelect, enterSelectMode, exitSelectMode, batchDeployTo, savePreset, deletePreset } =
+    useBatchSelect();
+
+  // 重新扫描流程（启动 / 事件订阅 / 未登记发现）拆至 hooks/useRescan。
+  const { rescan, setRescan, unregistered } = useRescan();
+
+  // 标签（K4）：全库 (skill, tag) 行 → 卡片展示 + 多选过滤（AND 语义）。
+  const tags = useTags();
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const tagsBySkill = useMemo(() => {
+    const m = new Map<number, string[]>();
+    for (const r of tags.data ?? []) {
+      const arr = m.get(r.skillId) ?? [];
+      arr.push(r.tag);
+      m.set(r.skillId, arr);
+    }
+    return m;
+  }, [tags.data]);
 
   // 详情导航：按 id 派生，库数据刷新（更新/删除）后自动跟随或回落列表。
   const selected = useMemo(
@@ -122,12 +139,18 @@ export default function LibraryPage() {
     return m;
   }, [tools.data]);
 
-  // 过滤（搜索 + 来源；标签过滤见 showTags 弹层）。
+  // 过滤（搜索 + 来源 + 标签 AND）。
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (library.data ?? []).filter((s) => {
       if (origin !== "all" && s.originKind !== origin) {
         return false;
+      }
+      if (selectedTags.length > 0) {
+        const mine = new Set(tagsBySkill.get(s.id) ?? []);
+        if (!selectedTags.every((tag) => mine.has(tag))) {
+          return false;
+        }
       }
       if (q) {
         const hay = `${s.name}\n${s.description}\n${s.originRef}`.toLowerCase();
@@ -137,84 +160,7 @@ export default function LibraryPage() {
       }
       return true;
     });
-  }, [library.data, origin, search]);
-
-  // ------------------------------------------------------------------
-  // 重新扫描（信息性：更新磁盘真相；未入库目录可逐个原地登记）。
-  // ------------------------------------------------------------------
-  useEffect(() => {
-    if (rescan.phase !== "running") {
-      return;
-    }
-    let cancelled = false;
-    let off: UnlistenFn | null = null;
-    let timer = 0;
-    const finish = (report: ScanReport) => {
-      window.clearInterval(timer);
-      if (!cancelled) {
-        setRescan({ phase: "result", report });
-      }
-    };
-    void (async () => {
-      off = await listenScanEvents({
-        onProgress: (p) => setRescan({ phase: "running", live: p }),
-        onDone: finish,
-        onError: (m) => {
-          window.clearInterval(timer);
-          if (!cancelled) {
-            setRescan({ phase: "idle" });
-            toast.show(t("common.scanFailed", { msg: m }), "danger");
-          }
-        },
-      });
-      const st = await scanStatus();
-      if (cancelled) {
-        return;
-      }
-      if (!st.running && !st.report) {
-        try {
-          await scanStart();
-        } catch (e) {
-          setRescan({ phase: "idle" });
-          toast.show(ipcError(e), "danger");
-        }
-      } else if (!st.running && st.report) {
-        finish(st.report);
-      }
-      timer = window.setInterval(() => {
-        void scanStatus()
-          .then((s) => {
-            if (cancelled || s.running) {
-              return;
-            }
-            if (s.report) {
-              finish(s.report);
-            }
-          })
-          .catch(() => {});
-      }, 1200);
-    })();
-    return () => {
-      cancelled = true;
-      off?.();
-      window.clearInterval(timer);
-    };
-  }, [rescan.phase, toast, t]);
-
-  // 重新扫描结果：哪些发现目录尚未入库。
-  const unregistered = useMemo(() => {
-    if (rescan.phase !== "result") {
-      return [];
-    }
-    const known = new Set<string>();
-    for (const s of library.data ?? []) {
-      known.add(s.canonicalPath);
-    }
-    for (const x of targets.data ?? []) {
-      known.add(x.path);
-    }
-    return rescan.report.skills.filter((s) => !known.has(s.path));
-  }, [rescan, library.data, targets.data]);
+  }, [library.data, origin, search, selectedTags, tagsBySkill]);
 
   // ------------------------------------------------------------------
   // 操作
@@ -227,6 +173,13 @@ export default function LibraryPage() {
         onError: (e) => toast.show(ipcError(e), "danger"),
       },
     );
+  }
+
+  /// 打开部署面板：锚定为「部署到…」按钮的左下角（视口坐标）。
+  function openDeployPanel(e: React.MouseEvent<HTMLButtonElement>, skill: SkillMeta) {
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    setDeployPanel({ skill, x: rect.left, y: rect.bottom });
   }
 
   function runConfirm() {
@@ -242,14 +195,6 @@ export default function LibraryPage() {
               t("common.revokeToast", { tool: toolById.get(confirm.toolId)?.displayName ?? confirm.toolId }),
               "success",
             ),
-          onError: (e) => toast.show(ipcError(e), "danger"),
-        },
-      );
-    } else if (confirm.kind === "revokeAll") {
-      deployRevoke.mutate(
-        { skillId: confirm.skill.id, tools: [], dryRun: false },
-        {
-          onSuccess: () => toast.show(t("library.revokeAllToast", { skill: confirm.skill.name }), "success"),
           onError: (e) => toast.show(ipcError(e), "danger"),
         },
       );
@@ -282,56 +227,39 @@ export default function LibraryPage() {
   // ------------------------------------------------------------------
   // 卡片 / 行渲染
   // ------------------------------------------------------------------
-  function agentBadges(skill: SkillMeta) {
-    const deployed = deployedBySkill.get(skill.id) ?? new Set<string>();
-    const readOnly = readOnlyById.get(skill.id) ?? false;
-    return deployableTools.map((x) => {
-      const isDeployed = deployed.has(x.id);
-      return (
-        <button
-          key={x.id}
-          type="button"
-          disabled={readOnly && !isDeployed}
-          title={
-            readOnly
-              ? t("library.badgeReadOnlyTitle")
-              : isDeployed
-                ? t("library.badgeDeployedTitle", { tool: x.displayName })
-                : t("library.badgeDeployTitle", { tool: x.displayName })
-          }
-          className={[
-            "inline-flex h-6 items-center rounded-tag px-2 text-xs font-semibold transition-colors duration-120",
-            isDeployed
-              ? "bg-primary text-white hover:bg-primary-hover"
-              : "border border-line bg-surface text-ink-faint hover:border-primary hover:text-primary-active",
-          ].join(" ")}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (isDeployed) {
-              setConfirm({ kind: "revokeTool", skill, toolId: x.id });
-            } else if (!readOnly) {
-              applyOne(skill, x.id);
-            }
-          }}
-        >
-          {toolBadgeLabel(x)}
-        </button>
-      );
-    });
+  /// 已部署工具摘要（v1.2）：品牌图标 16px，最多 4 枚 + 「+n」，仅展示不交互；
+  /// 部署 / 撤销入口统一收敛到「部署到…」弹出面板。
+  function deployedIcons(skill: SkillMeta) {
+    const deployed = [...(deployedBySkill.get(skill.id) ?? new Set<string>())]
+      .map((id) => toolById.get(id))
+      .filter((x): x is ToolDto => !!x);
+    if (deployed.length === 0) {
+      return <span className="text-xs text-ink-faint">{t("library.notDeployed")}</span>;
+    }
+    const shown = deployed.slice(0, 4);
+    const rest = deployed.length - shown.length;
+    return (
+      <span className="flex items-center gap-1">
+        {shown.map((x) => (
+          <ToolIcon key={x.id} icon={x.icon} name={x.displayName} size={16} />
+        ))}
+        {rest > 0 && <span className="text-xs text-ink-faint">+{rest}</span>}
+      </span>
+    );
   }
 
   function skillActions(skill: SkillMeta) {
     const deployedTools = [...(deployedBySkill.get(skill.id) ?? new Set<string>())];
     return (
       <>
+        <span className="flex min-w-0 flex-1 items-center">{deployedIcons(skill)}</span>
         <Button
           variant="ghost"
           size="sm"
-          disabled={deployedTools.length === 0 || deployRevoke.isPending}
-          onClick={() => setConfirm({ kind: "revokeAll", skill, toolIds: deployedTools })}
+          onClick={(e) => openDeployPanel(e, skill)}
         >
-          <Unlink size={13} />
-          {deployedTools.length > 0 ? t("library.undeployCount", { n: deployedTools.length }) : t("library.undeploy")}
+          <Rocket size={13} />
+          {t("library.deployTo")}
         </Button>
         <Button
           variant="ghost"
@@ -353,12 +281,16 @@ export default function LibraryPage() {
   }
 
   function renderCard(skill: SkillMeta, i: number) {
+    const picked = selectedIds.includes(skill.id);
+    const skillTags = tagsBySkill.get(skill.id) ?? [];
     return (
       <div
         key={skill.id}
-        className="sb-card sb-card--interactive sb-fade-up flex cursor-pointer flex-col p-4"
+        className={`sb-card sb-card--interactive sb-fade-up flex cursor-pointer flex-col p-4 ${
+          picked ? "outline outline-2 -outline-offset-2 outline-primary" : ""
+        }`}
         style={fadeStyle(i)}
-        onClick={() => setSelectedId(skill.id)}
+        onClick={() => (selectMode ? toggleSelect(skill.id) : setSelectedId(skill.id))}
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 truncate text-sm font-medium text-ink" title={skill.name}>
@@ -373,22 +305,53 @@ export default function LibraryPage() {
         <p className="mt-1.5 line-clamp-2 min-h-8 text-xs leading-4 text-ink-secondary">
           {skill.description || t("common.noDescription")}
         </p>
-        <div className="mt-2.5 flex items-center gap-1.5">{agentBadges(skill)}</div>
+        {skillTags.length > 0 && (
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            {skillTags.slice(0, 3).map((tag) => (
+              <Tag key={tag}>{tag}</Tag>
+            ))}
+            {skillTags.length > 3 && <span className="text-xs text-ink-faint">+{skillTags.length - 3}</span>}
+          </div>
+        )}
         <div className="mt-3 flex items-center gap-1 border-t border-line pt-2.5">
-          {skillActions(skill)}
+          {selectMode ? (
+            <>
+              <span
+                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border ${
+                  picked ? "border-primary bg-primary text-white" : "border-line"
+                }`}
+              >
+                {picked && <Check size={11} strokeWidth={3} />}
+              </span>
+              <span className="flex min-w-0 flex-1 items-center">{deployedIcons(skill)}</span>
+            </>
+          ) : (
+            skillActions(skill)
+          )}
         </div>
       </div>
     );
   }
-
   function renderRow(skill: SkillMeta, i: number) {
+    const picked = selectedIds.includes(skill.id);
     return (
       <div
         key={skill.id}
-        className="sb-fade-up flex h-[60px] cursor-pointer items-center gap-3 border-b border-line px-4 transition-colors duration-120 hover:bg-surface"
+        className={`sb-fade-up flex h-[60px] cursor-pointer items-center gap-3 border-b border-line px-4 transition-colors duration-120 hover:bg-surface ${
+          picked ? "outline outline-2 -outline-offset-2 outline-primary" : ""
+        }`}
         style={fadeStyle(i)}
-        onClick={() => setSelectedId(skill.id)}
+        onClick={() => (selectMode ? toggleSelect(skill.id) : setSelectedId(skill.id))}
       >
+        {selectMode && (
+          <span
+            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border ${
+              picked ? "border-primary bg-primary text-white" : "border-line"
+            }`}
+          >
+            {picked && <Check size={11} strokeWidth={3} />}
+          </span>
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className="truncate text-sm text-ink">{skill.name}</span>
@@ -398,8 +361,7 @@ export default function LibraryPage() {
           </div>
           <div className="truncate text-xs text-ink-faint">{skill.description || skill.canonicalPath}</div>
         </div>
-        <div className="flex items-center gap-1.5">{agentBadges(skill)}</div>
-        <div className="flex items-center gap-1">{skillActions(skill)}</div>
+        <div className="flex items-center gap-1">{selectMode ? deployedIcons(skill) : skillActions(skill)}</div>
       </div>
     );
   }
@@ -443,6 +405,16 @@ export default function LibraryPage() {
         </div>
         <Button variant="ghost" size="sm" onClick={() => setShowTags(true)}>
           {t("library.tagFilterTitle")}
+          {selectedTags.length > 0 && <Badge tone="blue">{selectedTags.length}</Badge>}
+        </Button>
+        {/* 批量选择入口（REVIEW C.2 #8）：进入后底部出现批量操作条 */}
+        <Button
+          variant={selectMode ? "primary" : "ghost"}
+          size="sm"
+          onClick={() => (selectMode ? exitSelectMode() : enterSelectMode())}
+        >
+          <ListChecks size={13} />
+          {t("library.batch")}
         </Button>
         <div className="flex-1" />
         <div className="flex items-center gap-0.5 rounded-btn border border-line bg-page p-0.5">
@@ -465,7 +437,7 @@ export default function LibraryPage() {
             </button>
           ))}
         </div>
-        <Button
+          <Button
           variant="primary"
           size="sm"
           disabled={rescan.phase === "running"}
@@ -475,6 +447,13 @@ export default function LibraryPage() {
           {rescan.phase === "running" ? t("library.scanning") : t("library.scan")}
         </Button>
       </div>
+
+      {/* 预设胶囊行（REVIEW C.2 #6）：点击 = 勾选成员进入批量模式；× = 确认删除 */}
+      <PresetBar
+        presets={presets.data ?? []}
+        onApply={(p) => enterSelectMode(p.skillIds)}
+        onDelete={deletePreset}
+      />
 
       {/* 内容 */}
       <div className="mt-4 min-h-0 flex-1">
@@ -533,8 +512,43 @@ export default function LibraryPage() {
         )}
       </div>
 
-      {/* 标签过滤（v1：skill_tags 暂无写入来源，诚实空态） */}
-      <TagFilterModal open={showTags} onClose={() => setShowTags(false)} />
+      {/* 标签过滤（K4）：多选 chips 实时过滤（AND 语义） */}
+      <TagFilterModal
+        open={showTags}
+        onClose={() => setShowTags(false)}
+        selected={selectedTags}
+        onToggle={(tag) =>
+          setSelectedTags((prev) => (prev.includes(tag) ? prev.filter((x) => x !== tag) : [...prev, tag]))
+        }
+        onClear={() => setSelectedTags([])}
+      />
+
+      {/* 批量操作条（REVIEW C.2 #8）：选择模式固定于库底部 */}
+      {selectMode && (
+        <BatchBar
+          count={selectedIds.length}
+          deployableTools={deployableTools}
+          busy={batchBusy}
+          onDeployTo={batchDeployTo}
+          onSavePreset={savePreset}
+          onExit={exitSelectMode}
+        />
+      )}
+
+      {/* 部署弹出面板（v1.2）：锚定于「部署到…」按钮下方 */}
+      {deployPanel && (
+        <DeployPopover
+          skill={deployPanel.skill}
+          anchor={{ x: deployPanel.x, y: deployPanel.y }}
+          deployableTools={deployableTools}
+          toolById={toolById}
+          deployedIds={deployedBySkill.get(deployPanel.skill.id) ?? new Set<string>()}
+          readOnly={readOnlyById.get(deployPanel.skill.id) ?? false}
+          onClose={() => setDeployPanel(null)}
+          onDeploy={(toolId) => applyOne(deployPanel.skill, toolId)}
+          onRevoke={(toolId) => setConfirm({ kind: "revokeTool", skill: deployPanel.skill, toolId })}
+        />
+      )}
 
       {/* 重新扫描结果 */}
       {rescan.phase === "result" && (
@@ -553,7 +567,7 @@ export default function LibraryPage() {
 
       {/* 两级删除语义：一级「取消部署」 */}
       <Modal
-        open={confirm?.kind === "revokeTool" || confirm?.kind === "revokeAll"}
+        open={confirm?.kind === "revokeTool"}
         onClose={() => setConfirm(null)}
         title={t("library.revokeTitle")}
         footer={
@@ -571,12 +585,6 @@ export default function LibraryPage() {
               skill: confirm.skill.name,
               tool: toolById.get(confirm.toolId)?.displayName ?? confirm.toolId,
             })}
-            <span className="font-medium text-ink">{t("library.revokeNote")}</span>
-          </p>
-        )}
-        {confirm?.kind === "revokeAll" && (
-          <p>
-            {t("library.revokeAll", { skill: confirm.skill.name, n: confirm.toolIds.length })}
             <span className="font-medium text-ink">{t("library.revokeNote")}</span>
           </p>
         )}

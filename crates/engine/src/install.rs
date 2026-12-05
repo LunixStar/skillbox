@@ -67,15 +67,28 @@ pub struct InstallOutcome {
 // ---------------------------------------------------------------------------
 
 /// 入库：只写中央库，不碰任何 agent 目录（K5 硬约束）。
-pub fn install(req: InstallRequest, dry_run: bool, ctx: &InstallContext) -> AppResult<InstallOutcome> {
+pub fn install(
+    req: InstallRequest,
+    dry_run: bool,
+    ctx: &InstallContext,
+) -> AppResult<InstallOutcome> {
     match &req.source {
         InstallSource::Local { path } => install_local(&req, path, dry_run, ctx),
-        InstallSource::Git { url, subpath, revision } => {
-            install_git(&req, url, subpath.as_deref(), revision.as_deref(), dry_run, ctx)
-        }
-        InstallSource::Archive { .. } => {
-            Err(AppError::invalid_input("暂不支持压缩包安装（v1 仅支持本地目录与 git）"))
-        }
+        InstallSource::Git {
+            url,
+            subpath,
+            revision,
+        } => install_git(
+            &req,
+            url,
+            subpath.as_deref(),
+            revision.as_deref(),
+            dry_run,
+            ctx,
+        ),
+        InstallSource::Archive { .. } => Err(AppError::invalid_input(
+            "暂不支持压缩包安装（v1 仅支持本地目录与 git）",
+        )),
     }
 }
 
@@ -99,7 +112,10 @@ fn install_local(
     if !req.keep_in_place && ctx.fs.exists(&canonical) {
         return Err(AppError::target_conflict(
             "中央库已存在同名 skill，拒绝覆盖（未做任何写盘）",
-            vec![PathConflict { path: canonical, reason: "中央库同名目录已存在".to_string() }],
+            vec![PathConflict {
+                path: canonical,
+                reason: "中央库同名目录已存在".to_string(),
+            }],
         ));
     }
     if dry_run {
@@ -126,8 +142,12 @@ fn install_local(
         }
     }
 
-    let content_hash =
-        hash_dir(ctx.fs.as_ref(), ctx.linker.as_ref(), ctx.hasher.as_ref(), &canonical);
+    let content_hash = hash_dir(
+        ctx.fs.as_ref(),
+        ctx.linker.as_ref(),
+        ctx.hasher.as_ref(),
+        &canonical,
+    );
     let skill_id = ctx.index.insert_skill(
         &name,
         &description,
@@ -135,7 +155,12 @@ fn install_local(
         &canonical,
         content_hash.as_deref(),
     )?;
-    Ok(InstallOutcome { skill_id: Some(skill_id), name, canonical_path: canonical, dry_run: false })
+    Ok(InstallOutcome {
+        skill_id: Some(skill_id),
+        name,
+        canonical_path: canonical,
+        dry_run: false,
+    })
 }
 
 /// git 入库：克隆 → （可选检出 revision）→ 复制进中央库 → 记录 origin。
@@ -147,28 +172,35 @@ fn install_git(
     dry_run: bool,
     ctx: &InstallContext,
 ) -> AppResult<InstallOutcome> {
-    if url.trim().is_empty() {
-        return Err(AppError::invalid_input("git url 不能为空"));
-    }
+    let url = normalize_git_url(url)?;
     if !ctx.git.is_available() {
         return Err(AppError::git("git 不可用（未安装或不在 PATH）"));
     }
     // dry_run：不克隆不写盘。名称 = 覆盖名 → URL 仓库名（预览值）。
     if dry_run {
-        let name = resolve_name(req.name.as_deref(), None, repo_name_of(url)?)?;
+        let name = resolve_name(req.name.as_deref(), None, repo_name_of(&url)?)?;
         let canonical_path = ctx.central_root.join(&name);
-        return Ok(InstallOutcome { skill_id: None, name, canonical_path, dry_run: true });
+        return Ok(InstallOutcome {
+            skill_id: None,
+            name,
+            canonical_path,
+            dry_run: true,
+        });
     }
 
     // 克隆到 cache（fresh_tmp 保证目录唯一；克隆体保留供 updates 复用）。
     ctx.fs.create_dir_all(&ctx.cache_root)?;
-    let clone_dir = fresh_tmp(ctx.fs.as_ref(), ctx.clock.as_ref(), &ctx.cache_root.join("clone"))?;
+    let clone_dir = fresh_tmp(
+        ctx.fs.as_ref(),
+        ctx.clock.as_ref(),
+        &ctx.cache_root.join("clone"),
+    )?;
     // 显式 trait 调用：避免与 `Arc::clone` 同名歧义。
-    if let Err(e) = GitClient::clone(ctx.git.as_ref(), url, &clone_dir, None) {
+    if let Err(e) = GitClient::clone(ctx.git.as_ref(), &url, &clone_dir, None) {
         cleanup_tmp(ctx.fs.as_ref(), ctx.linker.as_ref(), &clone_dir);
         return Err(e);
     }
-    let git_result = install_git_cloned(req, url, subpath, revision, &clone_dir, ctx);
+    let git_result = install_git_cloned(req, &url, subpath, revision, &clone_dir, ctx);
     if git_result.is_err() {
         cleanup_tmp(ctx.fs.as_ref(), ctx.linker.as_ref(), &clone_dir);
     }
@@ -207,7 +239,10 @@ fn install_git_cloned(
     if ctx.fs.exists(&canonical) {
         return Err(AppError::target_conflict(
             "中央库已存在同名 skill，拒绝覆盖（未做任何写盘）",
-            vec![PathConflict { path: canonical, reason: "中央库同名目录已存在".to_string() }],
+            vec![PathConflict {
+                path: canonical,
+                reason: "中央库同名目录已存在".to_string(),
+            }],
         ));
     }
 
@@ -223,12 +258,26 @@ fn install_git_cloned(
         return Err(AppError::io(format!("入库提交失败: {e}")));
     }
 
-    let content_hash =
-        hash_dir(ctx.fs.as_ref(), ctx.linker.as_ref(), ctx.hasher.as_ref(), &canonical);
+    let content_hash = hash_dir(
+        ctx.fs.as_ref(),
+        ctx.linker.as_ref(),
+        ctx.hasher.as_ref(),
+        &canonical,
+    );
     let origin = OriginInfo::git(url, subpath.map(str::to_string), Some(head));
-    let skill_id =
-        ctx.index.insert_skill(&name, &description, &origin, &canonical, content_hash.as_deref())?;
-    Ok(InstallOutcome { skill_id: Some(skill_id), name, canonical_path: canonical, dry_run: false })
+    let skill_id = ctx.index.insert_skill(
+        &name,
+        &description,
+        &origin,
+        &canonical,
+        content_hash.as_deref(),
+    )?;
+    Ok(InstallOutcome {
+        skill_id: Some(skill_id),
+        name,
+        canonical_path: canonical,
+        dry_run: false,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -238,7 +287,10 @@ fn install_git_cloned(
 /// 来源目录校验：存在且为真实目录（拒绝链接 / 文件，避免歧义正本）。
 pub(crate) fn validate_source_dir(fs: &dyn FileSystem, path: &Path, what: &str) -> AppResult<()> {
     if !fs.exists(path) {
-        return Err(AppError::not_found(format!("{what}不存在: {}", path.display())));
+        return Err(AppError::not_found(format!(
+            "{what}不存在: {}",
+            path.display()
+        )));
     }
     match fs.symlink_metadata(path)?.kind {
         EntryKind::Dir => Ok(()),
@@ -246,16 +298,16 @@ pub(crate) fn validate_source_dir(fs: &dyn FileSystem, path: &Path, what: &str) 
             "{what}是符号链接，拒绝作为正本: {}",
             path.display()
         ))),
-        _ => Err(AppError::invalid_input(format!("{what}不是目录: {}", path.display()))),
+        _ => Err(AppError::invalid_input(format!(
+            "{what}不是目录: {}",
+            path.display()
+        ))),
     }
 }
 
 /// 读 SKILL.md frontmatter：`(frontmatter name, description)`。
 /// 读取失败（无 SKILL.md / IO 错误）返回 `(None, "")`——目录名兜底仍在。
-pub(crate) fn read_frontmatter(
-    fs: &dyn FileSystem,
-    dir: &Path,
-) -> (Option<String>, String) {
+pub(crate) fn read_frontmatter(fs: &dyn FileSystem, dir: &Path) -> (Option<String>, String) {
     let head = fs.read_head(&dir.join(SKILL_FILE), SKILL_HEAD_LIMIT).ok();
     match head {
         Some(bytes) => {
@@ -296,10 +348,57 @@ pub(crate) fn repo_name_of(url: &str) -> AppResult<String> {
     let trimmed = url.trim_end_matches('/').trim_end_matches(".git");
     let tail = trimmed.rsplit(['/', '\\']).next().unwrap_or(trimmed);
     if tail.is_empty() {
-        Err(AppError::invalid_input("无法从 URL 推断仓库名，请显式指定 name"))
+        Err(AppError::invalid_input(
+            "无法从 URL 推断仓库名，请显式指定 name",
+        ))
     } else {
         Ok(tail.to_string())
     }
+}
+
+/// git url 归一化（REVIEW C.2 #10，输入框简写支持）：
+/// - `owner/repo`（两段、无 scheme）→ `https://github.com/owner/repo`
+/// - `skills.sh/owner/repo...`（含 https:// / www. / 裸域）→
+///   `https://github.com/owner/repo`（取前两段路径）
+/// - 完整 URL / SSH / 其他形式原样返回。
+pub(crate) fn normalize_git_url(url: &str) -> AppResult<String> {
+    let url = url.trim();
+    if url.is_empty() {
+        return Err(AppError::invalid_input("git url 不能为空"));
+    }
+    if let Some(rest) = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+    {
+        let rest = rest.trim_start_matches("www.");
+        if let Some(path) = rest.strip_prefix("skills.sh/") {
+            return github_from_segments(
+                path.split('/').filter(|s| !s.is_empty()).collect(),
+                "skills.sh 链接",
+            );
+        }
+        return Ok(url.to_string());
+    }
+    if !url.contains("://") && !url.starts_with("git@") {
+        let segs: Vec<&str> = url.split('/').filter(|s| !s.is_empty()).collect();
+        if segs.first() == Some(&"skills.sh") {
+            return github_from_segments(segs[1..].to_vec(), "skills.sh 链接");
+        }
+        if segs.len() == 2 {
+            return Ok(format!("https://github.com/{}/{}", segs[0], segs[1]));
+        }
+    }
+    Ok(url.to_string())
+}
+
+/// 从 `owner/repo` 路径段构造 github URL；段不足 → InvalidInput。
+fn github_from_segments(segs: Vec<&str>, what: &str) -> AppResult<String> {
+    if segs.len() < 2 {
+        return Err(AppError::invalid_input(format!(
+            "{what}缺少 owner/repo 路径段"
+        )));
+    }
+    Ok(format!("https://github.com/{}/{}", segs[0], segs[1]))
 }
 
 // ---------------------------------------------------------------------------

@@ -12,7 +12,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use sha2::{Digest, Sha256};
 use skillbox_domain::{AppError, AppResult};
 
-use super::{Clock, EntryKind, EntryMeta, FileHash, FileSystem, GitClient, Hasher, LinkKind, Linker};
+use super::{
+    Clock, EntryKind, EntryMeta, FileHash, FileSystem, GitClient, Hasher, LinkKind, Linker,
+};
 
 fn to_hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
@@ -42,7 +44,12 @@ fn to_entry_meta(name: String, meta: &fs::Metadata) -> EntryMeta {
     } else {
         EntryKind::Other
     };
-    EntryMeta { name, kind, len: meta.len(), modified_ms: modified_ms(meta) }
+    EntryMeta {
+        name,
+        kind,
+        len: meta.len(),
+        modified_ms: modified_ms(meta),
+    }
 }
 
 fn basename_of(path: &Path) -> String {
@@ -75,7 +82,10 @@ impl FileSystem for ProdFileSystem {
             let entry = entry?;
             // DirEntry::metadata() 为 lstat 语义：不跟随符号链接（§7 约束 4）。
             let meta = entry.metadata()?;
-            out.push(to_entry_meta(entry.file_name().to_string_lossy().into_owned(), &meta));
+            out.push(to_entry_meta(
+                entry.file_name().to_string_lossy().into_owned(),
+                &meta,
+            ));
         }
         Ok(out)
     }
@@ -219,15 +229,24 @@ impl Hasher for ProdHasher {
     fn hash_file(&self, path: &Path, max_bytes: u64) -> AppResult<FileHash> {
         let meta = fs::symlink_metadata(path)?;
         if !meta.file_type().is_file() {
-            return Err(AppError::invalid_input(format!("不是常规文件: {}", path.display())));
+            return Err(AppError::invalid_input(format!(
+                "不是常规文件: {}",
+                path.display()
+            )));
         }
         if meta.len() > max_bytes {
             // 超限：用 (mtime, size) 近似并标记（§7 约束 6）。
             let approx = format!("approx:{}:{}", modified_ms(&meta), meta.len());
-            Ok(FileHash { hex: self.sha256_hex(approx.as_bytes()), approximated: true })
+            Ok(FileHash {
+                hex: self.sha256_hex(approx.as_bytes()),
+                approximated: true,
+            })
         } else {
             let data = fs::read(path)?;
-            Ok(FileHash { hex: self.sha256_hex(&data), approximated: false })
+            Ok(FileHash {
+                hex: self.sha256_hex(&data),
+                approximated: false,
+            })
         }
     }
 }
@@ -299,9 +318,10 @@ impl Linker for ProdLinker {
 
     fn remove_link(&self, link: &Path) -> AppResult<()> {
         match self.link_kind(link)? {
-            LinkKind::NotALink => {
-                Err(AppError::invalid_input(format!("不是链接，拒绝删除: {}", link.display())))
-            }
+            LinkKind::NotALink => Err(AppError::invalid_input(format!(
+                "不是链接，拒绝删除: {}",
+                link.display()
+            ))),
             LinkKind::Symlink => {
                 #[cfg(unix)]
                 {
@@ -401,7 +421,8 @@ impl GitClient for ProdGitClient {
     }
 
     fn fetch(&self, repo: &Path) -> AppResult<()> {
-        self.run(Some(repo), &["fetch".into(), "--quiet".into()]).map(|_| ())
+        self.run(Some(repo), &["fetch".into(), "--quiet".into()])
+            .map(|_| ())
     }
 
     fn head_revision(&self, repo: &Path) -> AppResult<String> {
@@ -410,11 +431,7 @@ impl GitClient for ProdGitClient {
     }
 
     fn diff_summary(&self, repo: &Path, from: &str, to: &str) -> AppResult<String> {
-        let args: Vec<String> = vec![
-            "diff".into(),
-            "--stat".into(),
-            format!("{from}..{to}"),
-        ];
+        let args: Vec<String> = vec!["diff".into(), "--stat".into(), format!("{from}..{to}")];
         let out = self.run(Some(repo), &args)?;
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
     }
@@ -437,8 +454,11 @@ mod tests {
     use super::*;
 
     fn temp_root(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir()
-            .join(format!("skillbox-ports-test-{}-{}", tag, std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "skillbox-ports-test-{}-{}",
+            tag,
+            std::process::id()
+        ));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -496,8 +516,14 @@ mod tests {
         let dir = temp_root("link_kind");
         fs::create_dir_all(dir.join("d")).unwrap();
         let linker = ProdLinker;
-        assert_eq!(linker.link_kind(&dir.join("d")).unwrap(), LinkKind::NotALink);
-        assert_eq!(linker.link_kind(&dir.join("missing")).unwrap(), LinkKind::NotALink);
+        assert_eq!(
+            linker.link_kind(&dir.join("d")).unwrap(),
+            LinkKind::NotALink
+        );
+        assert_eq!(
+            linker.link_kind(&dir.join("missing")).unwrap(),
+            LinkKind::NotALink
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -31,7 +31,20 @@ pub fn updates_apply(
 ) -> AppResult<UpdateOutcome> {
     let target = load_target(&state, skill_id)?;
     let ctx: UpdateContext = state.update_context();
-    update_apply(&target, dry_run, &ctx)
+    let outcome = update_apply(&target, dry_run, &ctx)?;
+    if !dry_run {
+        let detail = match &outcome {
+            UpdateOutcome::Applied(report) => format!("已应用（revision = {:?}）", report.revision),
+            UpdateOutcome::UpToDate => "已是最新".to_string(),
+            UpdateOutcome::Unsupported { reason } => format!("不支持更新: {reason}"),
+            // dry_run = false 时不会出现 Preview 分支
+            UpdateOutcome::Preview(_) => String::new(),
+        };
+        if !detail.is_empty() {
+            state.log_event("update", &target.name, &detail);
+        }
+    }
+    Ok(outcome)
 }
 
 /// 索引行 → engine `UpdateTarget`（ipc 读侧转换）。

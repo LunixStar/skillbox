@@ -18,14 +18,24 @@ import {
   libraryDocValidate,
   libraryDocWrite,
   libraryInstallLocal,
+  libraryInstallGit,
   libraryList,
   libraryRemove,
+  libraryTagsList,
+  libraryTagsSet,
   libraryTargets,
+  presetsList,
+  presetsMut,
   securityReport,
   securityScan,
   settingsGet,
   settingsSet,
+  systemCacheClear,
+  systemCacheInspect,
+  systemLogsExport,
   systemOpenPath,
+  systemTrashList,
+  systemTrashRestore,
   toolsList,
   toolsSetEnabled,
   updatesApply,
@@ -33,6 +43,7 @@ import {
   type DocCheckReport,
   type DocWriteOutcome,
   type InstallOutcome,
+  type PresetRow,
   type UpdateCheckOutcome,
   type UpdateOutcome,
 } from "./ipc";
@@ -52,6 +63,14 @@ export const queryKeys = {
   firstRunDone: ["settings", "firstRunDone"] as const,
   /// 详情页 SKILL.md 预览（按 skill id 缓存）。
   skillDoc: (skillId: number) => ["skillDoc", skillId] as const,
+  /// 全部 (skill, tag) 行（卡片标签 / 标签筛选 / 编辑器共用）。
+  tags: ["tags"] as const,
+  /// 全部预设（REVIEW C.2 #6；名称字典序）。
+  presets: ["presets"] as const,
+  /// 回收站条目（§8 trash_list）。
+  trash: ["trash"] as const,
+  /// cache 条目（§8 cache_inspect）。
+  cache: ["cache"] as const,
 };
 
 export const FIRST_RUN_KEY = "first_run.done";
@@ -100,6 +119,11 @@ function useInvalidatingMutation<TVars>(
 
 export function useInstallLocal() {
   return useInvalidatingMutation<Parameters<typeof libraryInstallLocal>[0]>(libraryInstallLocal) as UseMutationResult<InstallOutcome, Error, Parameters<typeof libraryInstallLocal>[0]>;
+}
+
+/// git 入库（REVIEW C.2 #10）：url 支持 owner/repo 简写与 skills.sh 短链。
+export function useInstallGit() {
+  return useInvalidatingMutation<Parameters<typeof libraryInstallGit>[0]>(libraryInstallGit) as UseMutationResult<InstallOutcome, Error, Parameters<typeof libraryInstallGit>[0]>;
 }
 
 export function useRemoveSkill() {
@@ -249,4 +273,98 @@ export function useCostReport() {
     queryFn: costReport,
     staleTime: 60_000,
   });
+}
+
+// ---------------------------------------------------------------------------
+// 标签（K4）：全部 (skill, tag) 行 + 整组替换
+// ---------------------------------------------------------------------------
+
+/// 全部标签行；库 / 安装 / 删除 / 标签写入后统一失效。
+export function useTags() {
+  return useQuery({ queryKey: queryKeys.tags, queryFn: libraryTagsList });
+}
+
+// ---------------------------------------------------------------------------
+// 预设（REVIEW C.2 #6）：批量部署意图的命名存储
+// ---------------------------------------------------------------------------
+
+export function usePresets() {
+  return useQuery({ queryKey: queryKeys.presets, queryFn: presetsList });
+}
+
+/// 预设写（upsert / delete 合并命令）；返回操作后的全量列表并写缓存，
+/// 失效交给底层（presets_mut 每次都返回最新全量）。
+export function usePresetMut() {
+  const qc = useQueryClient();
+  return useMutation<PresetRow[], Error, Parameters<typeof presetsMut>[0]>({
+    mutationFn: presetsMut,
+    onSuccess: (_rows, vars) => {
+      if (!vars.dryRun) {
+        void qc.invalidateQueries({ queryKey: queryKeys.presets });
+      }
+    },
+  });
+}
+
+/// 整组替换某 skill 的标签（后端校验：trim / 去重 / ≤32 字符 / ≤16 个）。
+/// 校验失败（reject）时错误信息直接来自后端，页面 toast 展示。
+export function useSetTags() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { skillId: number; tags: string[]; dryRun: boolean }) =>
+      libraryTagsSet(vars),
+    onSuccess: (_data, vars) => {
+      if (!vars.dryRun) {
+        void qc.invalidateQueries({ queryKey: queryKeys.tags });
+      }
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 维护面板（K2 回收站 / K3 缓存 / K1 日志导出；§8）
+// ---------------------------------------------------------------------------
+
+export function useTrashList() {
+  return useQuery({ queryKey: queryKeys.trash, queryFn: systemTrashList });
+}
+
+/// 恢复 trash 条目到中央库；真实执行（非 dry-run）成功后失效回收站与库。
+export function useTrashRestore() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { slot: string; name: string; dryRun: boolean }) =>
+      systemTrashRestore({ ...vars, dest: "central" }),
+    onSuccess: (_data, vars) => {
+      if (!vars.dryRun) {
+        void qc.invalidateQueries({ queryKey: queryKeys.trash });
+        void qc.invalidateQueries({ queryKey: queryKeys.library });
+        void qc.invalidateQueries({ queryKey: queryKeys.targets });
+      }
+    },
+  });
+}
+
+export function useCacheInspect() {
+  return useQuery({ queryKey: queryKeys.cache, queryFn: systemCacheInspect });
+}
+
+/// 清理 cache：先 dry-run 预览（removed + freedBytes），确认后真实执行。
+/// `names = null` 清全部。
+export function useCacheClear() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { names: string[] | null; dryRun: boolean }) =>
+      systemCacheClear(vars),
+    onSuccess: (_data, vars) => {
+      if (!vars.dryRun) {
+        void qc.invalidateQueries({ queryKey: queryKeys.cache });
+      }
+    },
+  });
+}
+
+/// 日志导出（§9.4）：返回 zip 落盘路径，页面展示并引导打开 logs 目录。
+export function useLogsExport() {
+  return useMutation({ mutationFn: systemLogsExport });
 }

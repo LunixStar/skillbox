@@ -92,9 +92,17 @@ impl HealthTestEnv {
         targets: &[(&str, SyncMode, Option<String>)],
     ) -> SkillId {
         let canonical = self.central_root.join(name);
-        assert!(canonical.is_dir(), "先 make_central_skill: {}", canonical.display());
-        let content_hash =
-            hash_dir(self.fs.as_ref(), self.linker.as_ref(), self.hasher.as_ref(), &canonical);
+        assert!(
+            canonical.is_dir(),
+            "先 make_central_skill: {}",
+            canonical.display()
+        );
+        let content_hash = hash_dir(
+            self.fs.as_ref(),
+            self.linker.as_ref(),
+            self.hasher.as_ref(),
+            &canonical,
+        );
         let id = self
             .store
             .insert_skill(
@@ -209,7 +217,13 @@ pub(crate) struct CountingFs {
 impl CountingFs {
     pub(crate) fn wrap(inner: Arc<dyn FileSystem>) -> (Arc<CountingFs>, Arc<AtomicUsize>) {
         let writes = Arc::new(AtomicUsize::new(0));
-        (Arc::new(CountingFs { inner, writes: writes.clone() }), writes)
+        (
+            Arc::new(CountingFs {
+                inner,
+                writes: writes.clone(),
+            }),
+            writes,
+        )
     }
 
     fn count(&self) {

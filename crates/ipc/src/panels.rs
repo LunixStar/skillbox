@@ -21,7 +21,10 @@ pub fn security_scan(state: State<'_, AppState>, skill_id: SkillId) -> AppResult
         .store
         .get_skill(skill_id)?
         .ok_or_else(|| AppError::not_found(format!("skill #{skill_id} 不存在")))?;
-    let ctx = AuditContext { fs: state.fs.clone(), linker: state.linker.clone() };
+    let ctx = AuditContext {
+        fs: state.fs.clone(),
+        linker: state.linker.clone(),
+    };
     let report = audit_skill(&ctx, &meta.canonical_path)?;
     state.put_security_report(skill_id, report.clone());
     Ok(report)
@@ -47,8 +50,15 @@ pub fn cost_report(state: State<'_, AppState>) -> AppResult<CostReport> {
         .collect();
     let cost_skills: Vec<CostSkill> = skills
         .into_iter()
-        .map(|m| CostSkill { id: m.id, name: m.name, description: m.description })
+        .map(|m| CostSkill {
+            id: m.id,
+            name: m.name,
+            description: m.description,
+        })
         .collect();
-    let pairs: Vec<(SkillId, ToolId)> = targets.into_iter().map(|t| (t.skill_id, t.tool_id)).collect();
+    let pairs: Vec<(SkillId, ToolId)> = targets
+        .into_iter()
+        .map(|t| (t.skill_id, t.tool_id))
+        .collect();
     Ok(context_cost(&cost_skills, &pairs, &enabled))
 }

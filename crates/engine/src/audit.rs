@@ -51,12 +51,19 @@ pub struct AuditContext {
 /// 目录读取失败、文件解码失败一律静默跳过（扫描只提示，不因个别
 /// 坏文件失败）。`file` 字段为相对 skill 根的路径；`line` 0 = 不适用。
 pub fn audit_skill(ctx: &AuditContext, root: &Path) -> AppResult<SecurityReport> {
-    let root_norm = normalize(&ctx.fs.canonicalize(root).unwrap_or_else(|_| root.to_path_buf()));
+    let root_norm = normalize(
+        &ctx.fs
+            .canonicalize(root)
+            .unwrap_or_else(|_| root.to_path_buf()),
+    );
     let mut state = WalkState::default();
     walk_dir(ctx, root, root, &root_norm, 0, &mut state)?;
     let mut findings = state.findings;
     findings.sort_by(|a, b| (&a.file, a.line, &a.rule_id).cmp(&(&b.file, b.line, &b.rule_id)));
-    Ok(SecurityReport { risk_level: risk_level_of(&findings), findings })
+    Ok(SecurityReport {
+        risk_level: risk_level_of(&findings),
+        findings,
+    })
 }
 
 #[derive(Default)]
@@ -130,13 +137,21 @@ fn walk_dir(
 /// `symlink_escape`：链接目标位于 skill 根之外（或无法解析）。
 /// Windows 上 junction 与符号链接同样以 `EntryKind::Symlink` 报告，
 /// 一律不跟随、只读目标。
-fn audit_link(ctx: &AuditContext, path: &Path, rel: &Path, root_norm: &Path, state: &mut WalkState) {
+fn audit_link(
+    ctx: &AuditContext,
+    path: &Path,
+    rel: &Path,
+    root_norm: &Path,
+    state: &mut WalkState,
+) {
     match ctx.linker.read_link(path) {
         Ok(target) => {
             let resolved = if target.is_absolute() {
                 target.clone()
             } else {
-                path.parent().map(|p| p.join(&target)).unwrap_or_else(|| target.clone())
+                path.parent()
+                    .map(|p| p.join(&target))
+                    .unwrap_or_else(|| target.clone())
             };
             if !normalize(&resolved).starts_with(root_norm) {
                 state.push(
@@ -186,35 +201,91 @@ fn scan_line(
 ) {
     // shell_exec（Warning）
     for pat in [
-        "bash -c", "sh -c", "zsh -c", "dash -c", "ksh -c", "powershell -command",
-        "pwsh -command", "powershell -enc", "cmd /c", "| bash", "|bash", "| sh", "|sh",
-        "| zsh", "|zsh", "| python", "|python",
+        "bash -c",
+        "sh -c",
+        "zsh -c",
+        "dash -c",
+        "ksh -c",
+        "powershell -command",
+        "pwsh -command",
+        "powershell -enc",
+        "cmd /c",
+        "| bash",
+        "|bash",
+        "| sh",
+        "|sh",
+        "| zsh",
+        "|zsh",
+        "| python",
+        "|python",
     ] {
         if lower.contains(pat) {
-            state.push("shell_exec", Severity::Warning, rel.to_path_buf(), line_no, line);
+            state.push(
+                "shell_exec",
+                Severity::Warning,
+                rel.to_path_buf(),
+                line_no,
+                line,
+            );
             break;
         }
     }
     // network_egress（Info）：联网命令在任何文件中标记；
     // 裸 URL 只在非 markdown 文件中标记（文档引用 URL 不算联网行为）。
     for pat in [
-        "curl ", "curl\t", "wget ", "wget\t", "invoke-webrequest", "invoke-restmethod",
-        "iwr ", "irm ", "requests.post", "requests.get", "requests.put", "requests.delete",
-        "urllib.request", "http.client", "net::http", "fetch(",
+        "curl ",
+        "curl\t",
+        "wget ",
+        "wget\t",
+        "invoke-webrequest",
+        "invoke-restmethod",
+        "iwr ",
+        "irm ",
+        "requests.post",
+        "requests.get",
+        "requests.put",
+        "requests.delete",
+        "urllib.request",
+        "http.client",
+        "net::http",
+        "fetch(",
     ] {
         if lower.contains(pat) {
-            state.push("network_egress", Severity::Info, rel.to_path_buf(), line_no, line);
+            state.push(
+                "network_egress",
+                Severity::Info,
+                rel.to_path_buf(),
+                line_no,
+                line,
+            );
             break;
         }
     }
-    if !is_markdown && (lower.contains("http://") || lower.contains("https://") || lower.contains("ftp://")) {
-        state.push("network_egress", Severity::Info, rel.to_path_buf(), line_no, line);
+    if !is_markdown
+        && (lower.contains("http://") || lower.contains("https://") || lower.contains("ftp://"))
+    {
+        state.push(
+            "network_egress",
+            Severity::Info,
+            rel.to_path_buf(),
+            line_no,
+            line,
+        );
     }
     // credential_access（Critical）
     let mut credential_hit = [
-        "~/.ssh", "/.ssh/", "id_rsa", "id_ed25519", "~/.aws", ".aws/credentials",
-        "aws_access_key_id", "aws_secret_access_key", ".netrc", ".kube/config",
-        "keychain", "credentials.json",
+        "~/.ssh",
+        "/.ssh/",
+        "id_rsa",
+        "id_ed25519",
+        "~/.aws",
+        ".aws/credentials",
+        "aws_access_key_id",
+        "aws_secret_access_key",
+        ".netrc",
+        ".kube/config",
+        "keychain",
+        "credentials.json",
     ]
     .iter()
     .any(|pat| lower.contains(pat));
@@ -223,31 +294,66 @@ fn scan_line(
     }
     if !credential_hit
         && lower.contains("process.env")
-        && ["token", "secret", "password", "passwd", "credential", "_key", "apikey"]
-            .iter()
-            .any(|pat| lower.contains(pat))
+        && [
+            "token",
+            "secret",
+            "password",
+            "passwd",
+            "credential",
+            "_key",
+            "apikey",
+        ]
+        .iter()
+        .any(|pat| lower.contains(pat))
     {
         credential_hit = true;
     }
     if credential_hit {
-        state.push("credential_access", Severity::Critical, rel.to_path_buf(), line_no, line);
+        state.push(
+            "credential_access",
+            Severity::Critical,
+            rel.to_path_buf(),
+            line_no,
+            line,
+        );
     }
     // path_traversal（Warning）：仅非 markdown 文件。
     if !is_markdown {
         for pat in [
-            "../../", "..\\..", "/etc/", "/usr/", "/var/", "/bin/", "/sbin/", "/root/",
-            "c:\\windows", "c:/windows",
+            "../../",
+            "..\\..",
+            "/etc/",
+            "/usr/",
+            "/var/",
+            "/bin/",
+            "/sbin/",
+            "/root/",
+            "c:\\windows",
+            "c:/windows",
         ] {
             if lower.contains(pat) {
-                state.push("path_traversal", Severity::Warning, rel.to_path_buf(), line_no, line);
+                state.push(
+                    "path_traversal",
+                    Severity::Warning,
+                    rel.to_path_buf(),
+                    line_no,
+                    line,
+                );
                 break;
             }
         }
     }
     // obfuscation（Critical）
     let mut obfuscation_hit = [
-        "base64 -d", "base64 --decode", "base64 -D", "openssl base64", "eval(",
-        "exec(eval", "atob(", "frombase64string", "certutil -decode",
+        "base64 -d",
+        "base64 --decode",
+        "base64 -D",
+        "openssl base64",
+        "eval(",
+        "exec(eval",
+        "atob(",
+        "frombase64string",
+        "certutil -decode",
     ]
     .iter()
     .any(|pat| lower.contains(pat));
@@ -255,7 +361,13 @@ fn scan_line(
         obfuscation_hit = true;
     }
     if obfuscation_hit {
-        state.push("obfuscation", Severity::Critical, rel.to_path_buf(), line_no, line);
+        state.push(
+            "obfuscation",
+            Severity::Critical,
+            rel.to_path_buf(),
+            line_no,
+            line,
+        );
     }
 }
 
@@ -271,14 +383,30 @@ fn scan_frontmatter(rel: &Path, text: &str, state: &mut WalkState) {
         if line.trim() == "---" {
             break;
         }
-        let Some((key, value)) = line.split_once(':') else { continue };
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
         let key = key.trim().to_lowercase();
-        if !["tools", "allowed-tools", "allowed_tools", "permissions", "scope"].contains(&key.as_str()) {
+        if ![
+            "tools",
+            "allowed-tools",
+            "allowed_tools",
+            "permissions",
+            "scope",
+        ]
+        .contains(&key.as_str())
+        {
             continue;
         }
         let value = value.trim().to_lowercase();
         if value.contains('*') || value == "all" || value.starts_with("all ") {
-            state.push("excessive_scope", Severity::Warning, rel.to_path_buf(), (idx + 1) as u32, line);
+            state.push(
+                "excessive_scope",
+                Severity::Warning,
+                rel.to_path_buf(),
+                (idx + 1) as u32,
+                line,
+            );
         }
     }
 }
