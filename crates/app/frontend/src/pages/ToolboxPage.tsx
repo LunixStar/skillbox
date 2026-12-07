@@ -1,5 +1,5 @@
-/// 工具箱页（§11.3 / §9）：安全扫描总览 + 上下文成本分析。
-/// 专业功能收进折叠区，不污染主界面（库 / 工具 / 体检）。
+// 工具箱页（§11.3 / §9）：安全扫描总览 + 上下文成本分析。
+// 专业功能收进折叠区，不污染主界面（库 / 工具 / 体检）。
 
 import { useState, type CSSProperties } from "react";
 import { useQueryClient } from "@tanstack/react-query";

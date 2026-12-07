@@ -1,5 +1,5 @@
-/// 安全扫描共享 UI（§9.1）：规则人话标签、风险徽章、发现列表。
-/// 库卡片 / 列表行、详情页、工具箱共用，避免三处各自维护文案。
+// 安全扫描共享 UI（§9.1）：规则人话标签、风险徽章、发现列表。
+// 库卡片 / 列表行、详情页、工具箱共用，避免三处各自维护文案。
 
 import type { RiskLevel, SecurityFinding } from "../api/ipc";
 import { Badge } from "./ui";
@@ -32,7 +32,7 @@ const SEVERITY_LABEL_KEY: Record<SecurityFinding["severity"], string> = {
   critical: "security.severityCritical",
 };
 
-/// 风险徽章：未扫描 → 「未体检」；已扫描 → 低/中/高风险。
+// 风险徽章：未扫描 → 「未体检」；已扫描 → 低/中/高风险。
 export function RiskBadge({ level, scanned }: { level?: RiskLevel; scanned: boolean }) {
   const { t } = useI18n();
   if (!scanned || !level) {
@@ -47,7 +47,7 @@ export function RiskBadge({ level, scanned }: { level?: RiskLevel; scanned: bool
   );
 }
 
-/// 逐条发现列表（详情页 / 工具箱共用）：规则 · 严重度 · 位置 · 片段 · 建议。
+// 逐条发现列表（详情页 / 工具箱共用）：规则 · 严重度 · 位置 · 片段 · 建议。
 export function FindingList({ findings }: { findings: SecurityFinding[] }) {
   const { t } = useI18n();
   if (findings.length === 0) {

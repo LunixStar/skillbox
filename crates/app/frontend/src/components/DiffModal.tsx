@@ -1,13 +1,13 @@
-/// 只读双栏 diff（REVIEW C.2 #7）：本地正本 SKILL.md vs 上游远端最新
-/// （`UpdateCheckOutcome.upstreamSkillMd`，≤256 KiB）。SKILL.md 层面的
-/// 轻量行对齐（LCS），大文件（>1200 行）降级为原始双栏不再逐行标色。
-/// 纯只读：不提供任何写操作，应用更新仍走详情页的确认流程。
+// 只读双栏 diff（REVIEW C.2 #7）：本地正本 SKILL.md vs 上游远端最新
+// （`UpdateCheckOutcome.upstreamSkillMd`，≤256 KiB）。SKILL.md 层面的
+// 轻量行对齐（LCS），大文件（>1200 行）降级为原始双栏不再逐行标色。
+// 纯只读：不提供任何写操作，应用更新仍走详情页的确认流程。
 
 import { useMemo } from "react";
 import { useI18n } from "../i18n";
 import { Modal } from "./ui";
 
-/// 行对齐计算上限：超过即跳过 LCS（降级为原始双栏），避免大文件卡顿。
+// 行对齐计算上限：超过即跳过 LCS（降级为原始双栏），避免大文件卡顿。
 const DIFF_LINE_LIMIT = 1200;
 
 interface DiffOp {
@@ -20,7 +20,7 @@ interface DiffRow {
   right: DiffOp | null;
 }
 
-/// LCS 行 diff：`a` = 本地行，`b` = 上游行。
+// LCS 行 diff：`a` = 本地行，`b` = 上游行。
 function lineDiff(a: string[], b: string[]): DiffOp[] {
   const n = a.length;
   const m = b.length;
@@ -61,7 +61,7 @@ function lineDiff(a: string[], b: string[]): DiffOp[] {
   return ops;
 }
 
-/// 对齐行：删除与紧随的新增同行配对，其余独占一行。
+// 对齐行：删除与紧随的新增同行配对，其余独占一行。
 function toRows(ops: DiffOp[]): DiffRow[] {
   const rows: DiffRow[] = [];
   let k = 0;
@@ -127,9 +127,9 @@ interface DiffModalProps {
   open: boolean;
   onClose: () => void;
   skillName: string;
-  /// 本地正本文本（SKILL.md 全文）。
+  // 本地正本文本（SKILL.md 全文）。
   localText: string;
-  /// 上游文本；null / 空串 = 不可得（提示后不可开）。
+  // 上游文本；null / 空串 = 不可得（提示后不可开）。
   upstreamText: string | null;
 }
 

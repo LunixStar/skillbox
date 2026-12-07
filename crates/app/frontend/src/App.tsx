@@ -1,5 +1,5 @@
-/// 应用根：首启判定（settings `first_run.done`）→ 首次运行向导 / 主框架。
-/// 无边框窗口：自绘标题栏常驻最顶（首启向导同样可拖动 / 最小化 / 关闭）。
+// 应用根：首启判定（settings `first_run.done`）→ 首次运行向导 / 主框架。
+// 无边框窗口：自绘标题栏常驻最顶（首启向导同样可拖动 / 最小化 / 关闭）。
 
 import HighlightBar from "./components/HighlightBar";
 import { Skeleton } from "./components/ui";

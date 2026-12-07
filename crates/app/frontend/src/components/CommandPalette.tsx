@@ -1,8 +1,8 @@
-/// 命令面板（§11.3）：Ctrl+K 呼出，专业用户的快捷入口。
-/// 覆盖全部无复杂参数的 IPC 写操作（扫描 / 部署 / 撤销 / 删除 / 工具开关 /
-/// 登记本地目录 / 语言持久化 / 安全体检 / 部署模式切换）+ 视图导航。
-/// 例外（需页面上下文，保留在原页面流内）：doc_write（编辑器内容）、
-/// doctor_fix（dry-run 影响清单 + 逐项确认）、updates_apply（diff 摘要确认）。
+// 命令面板（§11.3）：Ctrl+K 呼出，专业用户的快捷入口。
+// 覆盖全部无复杂参数的 IPC 写操作（扫描 / 部署 / 撤销 / 删除 / 工具开关 /
+// 登记本地目录 / 语言持久化 / 安全体检 / 部署模式切换）+ 视图导航。
+// 例外（需页面上下文，保留在原页面流内）：doc_write（编辑器内容）、
+// doctor_fix（dry-run 影响清单 + 逐项确认）、updates_apply（diff 摘要确认）。
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -37,9 +37,9 @@ import type { ShellView } from "../shell/Sidebar";
 interface Command {
   id: string;
   label: string;
-  /// 分组标题（导航 / 操作 / 技能 / 工具）。
+  // 分组标题（导航 / 操作 / 技能 / 工具）。
   group: string;
-  /// 过滤附加关键词（工具名、skill 名等）。
+  // 过滤附加关键词（工具名、skill 名等）。
   keywords?: string;
   danger?: boolean;
   run: () => void;
@@ -68,12 +68,12 @@ export default function CommandPalette({ open, onClose, onNavigate }: CommandPal
 
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  /// 危险命令两段确认：第一次 Enter 只标记，第二次才执行。
+  // 危险命令两段确认：第一次 Enter 只标记，第二次才执行。
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [showRegister, setShowRegister] = useState(false);
   const [registerPath, setRegisterPath] = useState("");
-  /// git 安装弹窗（REVIEW C.2 #10）：url 支持 owner/repo 简写与 skills.sh。
+  // git 安装弹窗（REVIEW C.2 #10）：url 支持 owner/repo 简写与 skills.sh。
   const [showGitInstall, setShowGitInstall] = useState(false);
   const [gitUrl, setGitUrl] = useState("");
   const [gitSubpath, setGitSubpath] = useState("");
@@ -340,7 +340,7 @@ export default function CommandPalette({ open, onClose, onNavigate }: CommandPal
     return commands.filter((c) => `${c.label}\n${c.group}\n${c.keywords ?? ""}`.toLowerCase().includes(q));
   }, [commands, query]);
 
-  /// 渲染与键盘导航共用同一截断集（最多 50 条），保证 active 索引一致。
+  // 渲染与键盘导航共用同一截断集（最多 50 条），保证 active 索引一致。
   const displayed = useMemo(() => filtered.slice(0, 50), [filtered]);
 
   // ------------------------------------------------------------------

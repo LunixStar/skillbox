@@ -1,8 +1,8 @@
-/// 部署弹出面板（REVIEW v1.1 #2）：固定定位轻量 Popover——
-/// 列出全部可部署工具（品牌图标 + 名称 + 形态短标），点击未部署项立即部署、
-/// 点击已部署项走撤销确认；替代 v1.0 卡片内 2 字符 chip 墙
+// 部署弹出面板（REVIEW v1.1 #2）：固定定位轻量 Popover——
+// 列出全部可部署工具（品牌图标 + 名称 + 形态短标），点击未部署项立即部署、
+// 点击已部署项走撤销确认；替代 v1.0 卡片内 2 字符 chip 墙
 ///（7+ chips 溢出 240px 卡片、语义模糊、部署与撤销混点在同一面墙里）。
-/// 部署成功后不关闭面板：targets 失效重拉，行状态实时翻转为「已部署」。
+// 部署成功后不关闭面板：targets 失效重拉，行状态实时翻转为「已部署」。
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Check } from "lucide-react";
@@ -13,7 +13,7 @@ import { useI18n } from "../i18n";
 const POPOVER_W = 304;
 const GAP = 6;
 const EDGE = 8;
-/// 高度估算（列表 ≤ 8 行 + 头尾），用于下方空间不足时向上翻转。
+// 高度估算（列表 ≤ 8 行 + 头尾），用于下方空间不足时向上翻转。
 const POPOVER_H_EST = 360;
 
 const FORM_SHORT_KEY: Record<ToolDto["formFactor"], string> = {
@@ -27,17 +27,17 @@ const FORM_SHORT_KEY: Record<ToolDto["formFactor"], string> = {
 interface Row {
   tool: ToolDto;
   deployed: boolean;
-  /// 只读来源：行仅可撤销，不可新增部署（后端另有硬守卫）。
+  // 只读来源：行仅可撤销，不可新增部署（后端另有硬守卫）。
   disabled: boolean;
 }
 
 interface DeployPopoverProps {
   skill: SkillMeta;
-  /// 锚点（按钮左下角，视口坐标）。
+  // 锚点（按钮左下角，视口坐标）。
   anchor: { x: number; y: number };
-  /// 可部署（已启用 + 已安装）工具。
+  // 可部署（已启用 + 已安装）工具。
   deployableTools: ToolDto[];
-  /// 全部工具索引（解析「已部署但当前不可部署」行的名称/图标）。
+  // 全部工具索引（解析「已部署但当前不可部署」行的名称/图标）。
   toolById: Map<string, ToolDto>;
   deployedIds: Set<string>;
   readOnly: boolean;

@@ -1,4 +1,4 @@
-/// 概览页：库规模统计 + 快捷操作。
+// 概览页：库规模统计 + 快捷操作。
 
 import type { CSSProperties } from "react";
 import { Link2, Library as LibraryIcon, Bot } from "lucide-react";

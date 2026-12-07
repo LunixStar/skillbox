@@ -1,8 +1,8 @@
-/// 自建轻量 Markdown 渲染器（约 140 行）：SKILL.md 预览用。
-/// 不引入 markdown 渲染库（依赖白名单外）；全部输出 React 元素，
-/// 无 dangerouslySetInnerHTML（转义安全）。
-/// 支持：frontmatter 剥离、标题/引用/有序无序列表/代码块/段落、
-/// 行内 **粗体** / *斜体* / `code` / [text](url)。
+// 自建轻量 Markdown 渲染器（约 140 行）：SKILL.md 预览用。
+// 不引入 markdown 渲染库（依赖白名单外）；全部输出 React 元素，
+// 无 dangerouslySetInnerHTML（转义安全）。
+// 支持：frontmatter 剥离、标题/引用/有序无序列表/代码块/段落、
+// 行内 **粗体** / *斜体* / `code` / [text](url)。
 
 import { type ReactNode } from "react";
 
@@ -199,7 +199,7 @@ export function Markdown({ source, className }: MarkdownProps) {
   return <div className={`flex flex-col gap-3 ${className ?? ""}`}>{blocks}</div>;
 }
 
-/// 剥离 frontmatter（--- ... --- 开头块）。
+// 剥离 frontmatter（--- ... --- 开头块）。
 function stripFrontmatter(source: string): string {
   if (!source.startsWith("---")) {
     return source;

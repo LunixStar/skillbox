@@ -18,6 +18,7 @@ use skillbox_domain::{AppError, AppResult, FormFactor, LinkCapability, ToolId};
 use skillbox_ports::{Clock, FileSystem, Hasher, Linker};
 
 use crate::doctor::{DoctorTarget, HealthContext};
+
 use crate::types::{IndexView, ScanRoot};
 
 // ---------------------------------------------------------------------------
@@ -43,6 +44,8 @@ pub struct ToolInfo {
     /// 该工具的插件缓存目录（`extra_scan_dirs`，已解析，§4.3）：
     /// 只读来源——其中发现的 skill 只允许登记，不允许部署。
     pub extra_scan_dirs: Vec<PathBuf>,
+    /// 该工具项目内 skills 目录的相对声明；由后端解析，UI 仅展示。
+    pub project_skills_dir: Option<&'static str>,
 }
 
 /// 当前平台的工具清单（含安装状态与部署目录）。
@@ -66,6 +69,7 @@ pub fn tools(fs: &dyn FileSystem, scope: &PathScope, overrides: &ToolOverrides) 
                 .into_iter()
                 .map(|d| d.path)
                 .collect(),
+            project_skills_dir: a.project_skills_dir,
         })
         .collect()
 }

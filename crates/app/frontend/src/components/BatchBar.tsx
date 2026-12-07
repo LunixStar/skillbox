@@ -1,7 +1,7 @@
-/// 批量操作条（REVIEW C.2 #8）：批量选择模式下滑入库底部——
-/// 「部署到…」（可部署工具弹层）、「存为预设」（命名弹窗）与退出。
-/// 批量部署 = 前端逐 skill 循环既有 deploy_apply（命令面零新增，§8 封顶）；
-/// 批量撤销不做（安全纪律：撤销必须逐项确认）。
+// 批量操作条（REVIEW C.2 #8）：批量选择模式下滑入库底部——
+// 「部署到…」（可部署工具弹层）、「存为预设」（命名弹窗）与退出。
+// 批量部署 = 前端逐 skill 循环既有 deploy_apply（命令面零新增，§8 封顶）；
+// 批量撤销不做（安全纪律：撤销必须逐项确认）。
 
 import { useEffect, useRef, useState } from "react";
 import { Rocket, Save, X } from "lucide-react";
@@ -12,11 +12,11 @@ import { Button, Modal } from "./ui";
 import { useI18n } from "../i18n";
 
 interface BatchBarProps {
-  /// 已选 skill 数。
+  // 已选 skill 数。
   count: number;
-  /// 可部署（已启用 + 已安装）工具。
+  // 可部署（已启用 + 已安装）工具。
   deployableTools: ToolDto[];
-  /// 批量部署 / 存预设进行中（父级置位，按钮禁用防重入）。
+  // 批量部署 / 存预设进行中（父级置位，按钮禁用防重入）。
   busy: boolean;
   onDeployTo: (toolId: string) => void;
   onSavePreset: (name: string) => void;

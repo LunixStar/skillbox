@@ -1,7 +1,7 @@
-/// 标签编辑器（K4，§9.4）：详情页右列的标签管理卡片。
-/// 交互流：进入编辑 → 本地增删（chips + 回车添加）→ 保存时整组替换
-/// （`library_tags_set`，后端校验 trim / 去重 / ≤32 字符 / ≤16 个）；
-/// 校验失败后端 reject，错误信息直接 toast。
+// 标签编辑器（K4，§9.4）：详情页右列的标签管理卡片。
+// 交互流：进入编辑 → 本地增删（chips + 回车添加）→ 保存时整组替换
+// （`library_tags_set`，后端校验 trim / 去重 / ≤32 字符 / ≤16 个）；
+// 校验失败后端 reject，错误信息直接 toast。
 
 import { useMemo, useState } from "react";
 import { Plus, Tag as TagIcon, X } from "lucide-react";
@@ -11,7 +11,7 @@ import { useToast } from "./Toast";
 import { Button } from "./ui";
 import { useI18n } from "../i18n";
 
-/// 后端硬约束镜像（store normalize_tags）：单个 ≤32 字符、整组 ≤16 个。
+// 后端硬约束镜像（store normalize_tags）：单个 ≤32 字符、整组 ≤16 个。
 const TAG_MAX_LEN = 32;
 const TAG_MAX_COUNT = 16;
 
@@ -21,7 +21,7 @@ export default function TagEditor({ skillId }: { skillId: number }) {
   const toast = useToast();
   const { t } = useI18n();
 
-  /// 已保存的本 skill 标签（tags 查询为全库行，本地过滤）。
+  // 已保存的本 skill 标签（tags 查询为全库行，本地过滤）。
   const saved = useMemo(
     () => (tags.data ?? []).filter((r) => r.skillId === skillId).map((r) => r.tag),
     [tags.data, skillId],
@@ -45,7 +45,7 @@ export default function TagEditor({ skillId }: { skillId: number }) {
     setInput("");
   }
 
-  /// 本地预校验（后端仍是权威闸门）：空 / 超长 / 重复 / 超量。
+  // 本地预校验（后端仍是权威闸门）：空 / 超长 / 重复 / 超量。
   function addOne() {
     const v = input.trim();
     if (!v) {

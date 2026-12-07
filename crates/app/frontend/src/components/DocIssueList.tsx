@@ -1,12 +1,12 @@
-/// SKILL.md 编辑器底部问题列表（§9.3）：错误（阻断保存）在前、
-/// 告警（不阻断）在后；空态文案区分「校验中 / 通过」。
-/// 从 SkillDetailPage 拆出以守住 600 行上限。
+// SKILL.md 编辑器底部问题列表（§9.3）：错误（阻断保存）在前、
+// 告警（不阻断）在后；空态文案区分「校验中 / 通过」。
+// 从 SkillDetailPage 拆出以守住 600 行上限。
 
 import type { DocCheckReport, DocIssue } from "../api/ipc";
 import { useI18n } from "../i18n";
 import { Badge } from "./ui";
 
-/// §9.3 校验规则人话标签 key（未知规则回退 rule id 本身）。
+// §9.3 校验规则人话标签 key（未知规则回退 rule id 本身）。
 const DOC_RULE_LABEL_KEY: Record<string, string> = {
   missing_name: "detail.docRule.missing_name",
   invalid_name: "detail.docRule.invalid_name",
@@ -40,7 +40,7 @@ export function DocIssueList({ validating, report }: { validating: boolean; repo
   );
 }
 
-/// 单行：行号 + 规则人话标签 + 后端原文说明。
+// 单行：行号 + 规则人话标签 + 后端原文说明。
 function DocIssueRow({ issue, tone }: { issue: DocIssue; tone: "danger" | "blue" }) {
   const { t } = useI18n();
   return (

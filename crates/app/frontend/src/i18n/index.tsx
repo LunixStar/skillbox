@@ -1,6 +1,6 @@
-/// 自研 i18n（§1：禁止 i18next）：t() + LanguageProvider，约 70 行。
-/// 两份扁平 JSON（zh-CN / en）；key 双向覆盖由 scripts/check-i18n.mjs 校验。
-/// 语言持久化在 settings 表 `language` 键；读取失败回退中文。
+// 自研 i18n（§1：禁止 i18next）：t() + LanguageProvider，约 70 行。
+// 两份扁平 JSON（zh-CN / en）；key 双向覆盖由 scripts/check-i18n.mjs 校验。
+// 语言持久化在 settings 表 `language` 键；读取失败回退中文。
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { settingsGet, settingsSet } from "../api/ipc";

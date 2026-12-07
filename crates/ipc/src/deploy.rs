@@ -4,9 +4,9 @@
 
 use skillbox_domain::{AppError, AppResult, SkillId, SyncMode, ToolId};
 use skillbox_engine::{
-    deploy_set_mode as engine_set_mode, deploy_to_tools, is_read_only_source, revoke,
-    tool_deploy_dir, DeployOutcome, PathScope, RevokeOutcome, SetModeOutcome, ToolDeployDir,
-    ToolOverrides,
+    deploy_set_mode as engine_set_mode, deploy_to_tools, is_read_only_source,
+    project_deploy_dir, revoke, tool_deploy_dir, DeployOutcome, PathScope, RevokeOutcome,
+    SetModeOutcome, ToolDeployDir, ToolOverrides, PROJECT_ROOT_KEY,
 };
 use tauri::State;
 
@@ -20,9 +20,23 @@ pub fn deploy_apply(
     mode: SyncMode,
     overwrite: bool,
     dry_run: bool,
+    scope: Option<String>,
 ) -> AppResult<DeployOutcome> {
     reject_read_only(&state, skill_id)?;
-    let dirs = resolve_dirs(&state, &tools)?;
+    let dirs = match scope.as_deref() {
+        None | Some("global") => resolve_dirs(&state, &tools)?,
+        Some("project") => {
+            let root = project_root(&state)?;
+            let mut out = Vec::with_capacity(tools.len());
+            for tool in &tools {
+                let tool_id = ToolId(tool.clone());
+                let dir = project_deploy_dir(state.fs.as_ref(), &root, &tool_id)?;
+                out.push(ToolDeployDir { tool_id, dir });
+            }
+            out
+        }
+        Some(other) => return Err(AppError::invalid_input(format!("未知 scope: {other:?}"))),
+    };
     let index = state.index_view()?;
     let ctx = state.ops_context();
     let outcome = deploy_to_tools(skill_id, &dirs, mode, overwrite, dry_run, &index, &ctx)?;
@@ -112,6 +126,15 @@ fn reject_read_only(state: &AppState, skill_id: SkillId) -> AppResult<()> {
 }
 
 /// 工具 id → 部署目录（engine::env 解析；未知工具 / 无全局目录 → 错误）。
+/// 项目级部署：目标目录来自已持久化的项目根。
+fn project_root(state: &AppState) -> AppResult<std::path::PathBuf> {
+    state
+        .store
+        .get_setting(PROJECT_ROOT_KEY)?
+        .map(std::path::PathBuf::from)
+        .ok_or_else(|| AppError::invalid_input("未设置项目根"))
+}
+
 fn resolve_dirs(state: &AppState, tools: &[String]) -> AppResult<Vec<ToolDeployDir>> {
     if tools.is_empty() {
         return Err(AppError::invalid_input("至少指定一个目标工具"));

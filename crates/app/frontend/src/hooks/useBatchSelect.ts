@@ -1,6 +1,6 @@
-/// 批量选择 + 预设动作（REVIEW C.2 #6/#8）：选择模式状态与
-/// 批量部署（逐 skill 循环既有 deploy_apply，命令面零新增）、
-/// 存 / 删预设的统一入口。批量撤销不做（安全纪律：撤销必须逐项确认）。
+// 批量选择 + 预设动作（REVIEW C.2 #6/#8）：选择模式状态与
+// 批量部署（逐 skill 循环既有 deploy_apply，命令面零新增）、
+// 存 / 删预设的统一入口。批量撤销不做（安全纪律：撤销必须逐项确认）。
 
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -36,7 +36,7 @@ export function useBatchSelect() {
     setSelectedIds([]);
   }
 
-  /// 批量部署：失败不中断（逐项统计），结束后统一 toast。
+  // 批量部署：失败不中断（逐项统计），结束后统一 toast。
   async function batchDeployTo(toolId: string) {
     setBatchBusy(true);
     let ok = 0;
@@ -65,7 +65,7 @@ export function useBatchSelect() {
     void qc.invalidateQueries({ queryKey: queryKeys.targets });
   }
 
-  /// 存为预设（重名覆盖，后端 upsert 语义）；成功后退出批量模式。
+  // 存为预设（重名覆盖，后端 upsert 语义）；成功后退出批量模式。
   function savePreset(name: string) {
     setBatchBusy(true);
     presetMut.mutate(

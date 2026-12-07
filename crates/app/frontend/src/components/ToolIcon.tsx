@@ -1,7 +1,7 @@
-/// 工具品牌图标（REVIEW #4 / v1.2 #1）：优先渲染打包的品牌图标资源
+// 工具品牌图标（REVIEW #4 / v1.2 #1）：优先渲染打包的品牌图标资源
 ///（主体来自 skills-manager public/agent-icons，MIT License；trae 为
-/// simple-icons 官方最新稿注入品牌色 #32F08C；devecocode 为华为 DevEco
-/// 官方品牌标志），资产缺失时回退为按 id 着色的首字母色块。
+// simple-icons 官方最新稿注入品牌色 #32F08C；devecocode 为华为 DevEco
+// 官方品牌标志），资产缺失时回退为按 id 着色的首字母色块。
 
 const ASSETS: Record<string, string> = {
   adal: "/agent-icons/adal.png",
@@ -59,11 +59,11 @@ const ASSETS: Record<string, string> = {
   zed: "/agent-icons/zed.svg",
 };
 
-/// 图标 id → 资产 id 别名（合并声明工具共用品牌资产）。
+// 图标 id → 资产 id 别名（合并声明工具共用品牌资产）。
 const ALIASES: Record<string, string> = {
   omp_agent: "oh_my_pi",
-  /// OpenClaw 生态衍生（QClaw / EasyClaw / AutoClaw）无独立 Logo，
-  /// 沿用供应商 OpenClaw 品牌图标（v1.2 用户确认）。
+  // OpenClaw 生态衍生（QClaw / EasyClaw / AutoClaw）无独立 Logo，
+  // 沿用供应商 OpenClaw 品牌图标（v1.2 用户确认）。
   qclaw: "openclaw",
   easyclaw: "openclaw",
   autoclaw: "openclaw",
@@ -74,7 +74,7 @@ function assetOf(icon: string): string | undefined {
   return ASSETS[key];
 }
 
-/// 字母回退头像的确定性色相（同 id 恒定，避免列表刷新跳色）。
+// 字母回退头像的确定性色相（同 id 恒定，避免列表刷新跳色）。
 function hueOf(id: string): number {
   let h = 0;
   for (let i = 0; i < id.length; i++) {

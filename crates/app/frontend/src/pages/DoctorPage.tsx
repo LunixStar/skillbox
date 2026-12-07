@@ -1,6 +1,6 @@
-/// 体检页（§6.2/§6.3）：doctor 只读报告按严重度分组 + 人话解释；
-/// 逐项修复（先 dry-run 影响清单 → 逐个二次确认 → 执行）；
-/// 危险项无批量入口；DuplicateName 只提供"查看差异"，绝不代选正本。
+// 体检页（§6.2/§6.3）：doctor 只读报告按严重度分组 + 人话解释；
+// 逐项修复（先 dry-run 影响清单 → 逐个二次确认 → 执行）；
+// 危险项无批量入口；DuplicateName 只提供"查看差异"，绝不代选正本。
 
 import { useMemo, useState, type CSSProperties } from "react";
 import { AlertTriangle, CheckCircle2, Eye, FolderOpen, Info, RefreshCw, ShieldAlert } from "lucide-react";
@@ -31,7 +31,7 @@ const SEVERITY_TONE: Record<Severity, "danger" | "blue" | "neutral"> = {
   info: "neutral",
 };
 
-/// 人话标题 key（不抛枚举名）。
+// 人话标题 key（不抛枚举名）。
 const KIND_TITLE_KEY: Record<DiscrepancyKind, string> = {
   unmanagedRealDir: "doctor.kind.unmanagedRealDir",
   brokenLink: "doctor.kind.brokenLink",

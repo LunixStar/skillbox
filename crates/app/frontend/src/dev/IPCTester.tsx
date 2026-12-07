@@ -1,5 +1,5 @@
-/// IPC 命令测试页（开发用，§8 DoD：31 个命令全部可点击）。
-/// 每个命令一行：可编辑参数（JSON，camelCase 键）→ Run → 结果面板。
+// IPC 命令测试页（开发用，§8 DoD：31 个命令全部可点击）。
+// 每个命令一行：可编辑参数（JSON，camelCase 键）→ Run → 结果面板。
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 

@@ -1,14 +1,14 @@
-/// 无边框窗口自定义标题栏（REVIEW v1.1 #3）：整条 data-tauri-drag-region
-/// 可拖动 / 双击最大化还原 / 拖至屏幕边缘触发系统 Snap（tao 内建）；
-/// 右侧最小化 · 最大化/还原 · 关闭三键走 @tauri-apps/api/window。
-/// 应用名与副标题从侧边栏头部上移至此（避免与标题栏重复）。
+// 无边框窗口自定义标题栏（REVIEW v1.1 #3）：整条 data-tauri-drag-region
+// 可拖动 / 双击最大化还原 / 拖至屏幕边缘触发系统 Snap（tao 内建）；
+// 右侧最小化 · 最大化/还原 · 关闭三键走 @tauri-apps/api/window。
+// 应用名与副标题从侧边栏头部上移至此（避免与标题栏重复）。
 
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, Minus, Square, X } from "lucide-react";
 import { useI18n } from "../i18n";
 
-/// 窗控按钮基类：40px 高、44px 宽的命中区，贴近系统标题栏手感。
+// 窗控按钮基类：40px 高、44px 宽的命中区，贴近系统标题栏手感。
 const CTRL_BTN =
   "flex h-10 w-11 items-center justify-center text-ink-secondary transition-colors duration-120";
 

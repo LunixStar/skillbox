@@ -1,6 +1,6 @@
-/// 工具页（§4 / §11.3）：按 FormFactor 分组（CLI / IDE·桌面端 / 编辑器插件 /
-/// 终端 TUI / 桌面助手）。已检测工具带启停开关 + 打开目录；
-/// 未检测工具折叠进"未检测到"区（默认收起，只读展示）。
+// 工具页（§4 / §11.3）：按 FormFactor 分组（CLI / IDE·桌面端 / 编辑器插件 /
+// 终端 TUI / 桌面助手）。已检测工具带启停开关 + 打开目录；
+// 未检测工具折叠进"未检测到"区（默认收起，只读展示）。
 
 import { useState, type CSSProperties } from "react";
 import { ChevronDown, ChevronRight, FolderOpen } from "lucide-react";

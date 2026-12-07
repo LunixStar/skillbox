@@ -1,6 +1,6 @@
-/// 自建虚拟滚动列表（§11 DoD：>300 条时使用，约 80 行，禁用第三方库）。
-/// 原理：容器总高 = items.length × itemHeight 撑开滚动区，
-/// 按 scrollTop 只渲染可见窗口（± overscan）的行，行用 absolute 定位。
+// 自建虚拟滚动列表（§11 DoD：>300 条时使用，约 80 行，禁用第三方库）。
+// 原理：容器总高 = items.length × itemHeight 撑开滚动区，
+// 按 scrollTop 只渲染可见窗口（± overscan）的行，行用 absolute 定位。
 
 import { useRef, useState, type ReactNode } from "react";
 

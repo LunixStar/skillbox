@@ -1,6 +1,6 @@
-/// 维护面板（K1 / K2 / K3，§8 / §9.4）：回收站恢复 · 缓存清理 · 日志导出。
-/// 从 ToolboxPage 拆出以守住 600 行上限；删除类操作一律先 dry_run 预览
-/// 再确认执行（§8 硬约束）；日志导出返回 zip 路径并可一键打开目录。
+// 维护面板（K1 / K2 / K3，§8 / §9.4）：回收站恢复 · 缓存清理 · 日志导出。
+// 从 ToolboxPage 拆出以守住 600 行上限；删除类操作一律先 dry_run 预览
+// 再确认执行（§8 硬约束）；日志导出返回 zip 路径并可一键打开目录。
 
 import { useState } from "react";
 import { FileDown, FolderOpen, HardDrive, RotateCcw, Trash2 } from "lucide-react";
@@ -17,7 +17,7 @@ import { useToast } from "./Toast";
 import { Button, Modal, Skeleton } from "./ui";
 import { useI18n } from "../i18n";
 
-/// 人类可读的字节数（KB 起步，保留 1 位小数）。
+// 人类可读的字节数（KB 起步，保留 1 位小数）。
 function formatBytes(n: number): string {
   if (n < 1024) {
     return `${n} B`;
@@ -100,11 +100,11 @@ function CacheSection() {
   const clear = useCacheClear();
   const toast = useToast();
   const { t } = useI18n();
-  /// 待确认的清理意图：names = null 清全部；预览报告来自 dry-run。
+  // 待确认的清理意图：names = null 清全部；预览报告来自 dry-run。
   const [preview, setPreview] = useState<{ names: string[] | null; report: CacheClearReport } | null>(null);
   const entries = cache.data ?? [];
 
-  /// 先 dry_run 预览（零写入），Modal 里确认后再真实执行。
+  // 先 dry_run 预览（零写入），Modal 里确认后再真实执行。
   function requestClear(names: string[] | null) {
     clear.mutate(
       { names, dryRun: true },
@@ -203,7 +203,7 @@ function LogsSection() {
   const openPath = useOpenPath();
   const toast = useToast();
   const { t } = useI18n();
-  /// 最近一次导出结果（zip 路径）；失败 / 未导出为 null。
+  // 最近一次导出结果（zip 路径）；失败 / 未导出为 null。
   const [lastPath, setLastPath] = useState<string | null>(null);
 
   function runExport() {

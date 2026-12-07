@@ -1,5 +1,5 @@
-/// 轻量 toast（自建，约 60 行）：mutation / IPC 错误的统一出口。
-/// 右下角堆叠，进入 sb-slide-right-enter，2.6s 后 sb-slide-right-exit 移除。
+// 轻量 toast（自建，约 60 行）：mutation / IPC 错误的统一出口。
+// 右下角堆叠，进入 sb-slide-right-enter，2.6s 后 sb-slide-right-exit 移除。
 
 import {
   createContext,

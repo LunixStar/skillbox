@@ -1,7 +1,7 @@
-/// 技能库页（§11.3）：搜索 · 来源/标签过滤 · 视图切换 · 扫描按钮；
-/// 卡片网格 / 列表（>300 行走自建虚拟滚动）；
-/// 已部署工具以品牌图标摘要展示，部署 / 撤销统一走「部署到…」弹出面板（v1.2）；
-/// 两级删除语义：「取消部署」（正本不动）与「删除 Skill」（正本入回收站，二次确认）。
+// 技能库页（§11.3）：搜索 · 来源/标签过滤 · 视图切换 · 扫描按钮；
+// 卡片网格 / 列表（>300 行走自建虚拟滚动）；
+// 已部署工具以品牌图标摘要展示，部署 / 撤销统一走「部署到…」弹出面板（v1.2）；
+// 两级删除语义：「取消部署」（正本不动）与「删除 Skill」（正本入回收站，二次确认）。
 
 import { useMemo, useState, type CSSProperties } from "react";
 import { Check, LayoutGrid, List, ListChecks, RefreshCw, Rocket, Search, Trash2 } from "lucide-react";
@@ -53,7 +53,7 @@ const ORIGIN_LABEL_KEY: Record<SkillMeta["originKind"], string> = {
   archive: "common.origin.archive",
 };
 
-/// 卡片 / 行内的风险徽章：挂载即触发纯静态扫描（后端缓存，幂等廉价）。
+// 卡片 / 行内的风险徽章：挂载即触发纯静态扫描（后端缓存，幂等廉价）。
 function CardRiskBadge({ skillId }: { skillId: number }) {
   const security = useSecurityReport(skillId);
   return <RiskBadge level={security.data?.riskLevel} scanned={!!security.data} />;
@@ -175,7 +175,7 @@ export default function LibraryPage() {
     );
   }
 
-  /// 打开部署面板：锚定为「部署到…」按钮的左下角（视口坐标）。
+  // 打开部署面板：锚定为「部署到…」按钮的左下角（视口坐标）。
   function openDeployPanel(e: React.MouseEvent<HTMLButtonElement>, skill: SkillMeta) {
     e.stopPropagation();
     const rect = e.currentTarget.getBoundingClientRect();
@@ -227,8 +227,8 @@ export default function LibraryPage() {
   // ------------------------------------------------------------------
   // 卡片 / 行渲染
   // ------------------------------------------------------------------
-  /// 已部署工具摘要（v1.2）：品牌图标 16px，最多 4 枚 + 「+n」，仅展示不交互；
-  /// 部署 / 撤销入口统一收敛到「部署到…」弹出面板。
+  // 已部署工具摘要（v1.2）：品牌图标 16px，最多 4 枚 + 「+n」，仅展示不交互；
+  // 部署 / 撤销入口统一收敛到「部署到…」弹出面板。
   function deployedIcons(skill: SkillMeta) {
     const deployed = [...(deployedBySkill.get(skill.id) ?? new Set<string>())]
       .map((id) => toolById.get(id))
@@ -275,7 +275,7 @@ export default function LibraryPage() {
     );
   }
 
-  /// 错峰 fade-up 内联样式（--sb-i 由 CSS 端 min() 截断到 10 项，§11.2）。
+  // 错峰 fade-up 内联样式（--sb-i 由 CSS 端 min() 截断到 10 项，§11.2）。
   function fadeStyle(i: number): CSSProperties {
     return { "--sb-i": i } as CSSProperties;
   }

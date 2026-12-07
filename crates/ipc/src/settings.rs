@@ -4,6 +4,7 @@
 //! 其余 key 由前端自由使用。
 
 use skillbox_domain::AppResult;
+use skillbox_engine::{normalize_project_root, PROJECT_ROOT_KEY};
 use tauri::State;
 
 use crate::state::AppState;
@@ -20,6 +21,9 @@ pub fn settings_set(
     value: String,
     dry_run: bool,
 ) -> AppResult<()> {
+    if key == PROJECT_ROOT_KEY {
+        normalize_project_root(state.fs.as_ref(), &value)?;
+    }
     if dry_run {
         return Ok(());
     }

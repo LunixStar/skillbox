@@ -8,9 +8,11 @@
 //! 单活动会话：第二次 `scan_start` 在运行中被拒（InvalidInput）。
 
 use serde::Serialize;
+use std::path::PathBuf;
 use skillbox_domain::{AppError, AppResult};
 use skillbox_engine::{
-    scan, scan_roots, CancellationToken, PathScope, ScanReport, ScanRequest, ToolOverrides,
+    global_and_project_scan_roots, scan, CancellationToken, PathScope, PROJECT_ROOT_KEY,
+    ScanReport, ScanRequest,
 };
 use std::sync::MutexGuard;
 use tauri::{AppHandle, Emitter, State};
@@ -31,18 +33,33 @@ pub struct ScanStatusInfo {
 pub fn scan_start<R: tauri::Runtime>(
     app: AppHandle<R>,
     state: State<'_, AppState>,
+    scope: Option<String>,
 ) -> AppResult<()> {
     let mut session = lock_session(&state)?;
     if session.running {
         return Err(AppError::invalid_input("已有扫描正在进行中"));
     }
-    let disabled = state.disabled_tools()?;
-    let roots = scan_roots(
+    let project_root = match scope.as_deref() {
+        None | Some("global") => None,
+        Some("project") => state
+            .store
+            .get_setting(PROJECT_ROOT_KEY)?
+            .map(PathBuf::from)
+            .map(|p| {
+                if state.fs.exists(&p) {
+                    Ok(p)
+                } else {
+                    Err(AppError::not_found("未设置项目根"))
+                }
+            })
+            .transpose()?,
+        Some(other) => return Err(AppError::invalid_input(format!("未知 scope: {other:?}"))),
+    };
+    let roots = global_and_project_scan_roots(
         state.fs.as_ref(),
         &PathScope::current(),
-        &ToolOverrides::new(),
-        &disabled,
         &state.central_root,
+        project_root.as_deref(),
     );
     let token = CancellationToken::new();
     session.running = true;

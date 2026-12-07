@@ -1,6 +1,6 @@
-/// TanStack Query 数据层：查询键 + hooks/mutations。
-/// 规则：任何改动库 / 部署 / 工具 / 设置的 mutation 必须失效相关查询，
-/// 禁止 useState + useEffect 手动刷新。
+// TanStack Query 数据层：查询键 + hooks/mutations。
+// 规则：任何改动库 / 部署 / 工具 / 设置的 mutation 必须失效相关查询，
+// 禁止 useState + useEffect 手动刷新。
 
 import {
   useMutation,
@@ -52,25 +52,27 @@ export const queryKeys = {
   tools: ["tools"] as const,
   library: ["library"] as const,
   targets: ["targets"] as const,
-  /// 体检报告（doctor 只读；修复成功后由页面失效重查）。
+  // 体检报告（doctor 只读；修复成功后由页面失效重查）。
   doctor: ["doctor"] as const,
-  /// 单个 skill 的安全扫描结果（后端另有缓存，扫描幂等且廉价）。
+  // 单个 skill 的安全扫描结果（后端另有缓存，扫描幂等且廉价）。
   security: (skillId: number) => ["security", skillId] as const,
-  /// 全库安全概览（后端合并缓存）。
+  // 全库安全概览（后端合并缓存）。
   securityOverview: ["securityOverview"] as const,
-  /// 上下文成本报告（§9.2）。
+  // 上下文成本报告（§9.2）。
   cost: ["cost"] as const,
   firstRunDone: ["settings", "firstRunDone"] as const,
-  /// 详情页 SKILL.md 预览（按 skill id 缓存）。
+  // 详情页 SKILL.md 预览（按 skill id 缓存）。
   skillDoc: (skillId: number) => ["skillDoc", skillId] as const,
-  /// 全部 (skill, tag) 行（卡片标签 / 标签筛选 / 编辑器共用）。
+  // 全部 (skill, tag) 行（卡片标签 / 标签筛选 / 编辑器共用）。
   tags: ["tags"] as const,
-  /// 全部预设（REVIEW C.2 #6；名称字典序）。
+  // 全部预设（REVIEW C.2 #6；名称字典序）。
   presets: ["presets"] as const,
-  /// 回收站条目（§8 trash_list）。
+  // 回收站条目（§8 trash_list）。
   trash: ["trash"] as const,
-  /// cache 条目（§8 cache_inspect）。
+  // cache 条目（§8 cache_inspect）。
   cache: ["cache"] as const,
+  // 项目根设置（settings project.root）。
+  projectRoot: ["settings", "projectRoot"] as const,
 };
 
 export const FIRST_RUN_KEY = "first_run.done";
@@ -121,7 +123,7 @@ export function useInstallLocal() {
   return useInvalidatingMutation<Parameters<typeof libraryInstallLocal>[0]>(libraryInstallLocal) as UseMutationResult<InstallOutcome, Error, Parameters<typeof libraryInstallLocal>[0]>;
 }
 
-/// git 入库（REVIEW C.2 #10）：url 支持 owner/repo 简写与 skills.sh 短链。
+// git 入库（REVIEW C.2 #10）：url 支持 owner/repo 简写与 skills.sh 短链。
 export function useInstallGit() {
   return useInvalidatingMutation<Parameters<typeof libraryInstallGit>[0]>(libraryInstallGit) as UseMutationResult<InstallOutcome, Error, Parameters<typeof libraryInstallGit>[0]>;
 }
@@ -200,14 +202,14 @@ export function useSkillDoc(skillId: number) {
   });
 }
 
-/// 编辑器实时校验（§9.3）：对任意文本做静态检查，零写盘。
-/// 高频调用（防抖后仍每键级），不走 react-query 缓存，页面自管节流。
+// 编辑器实时校验（§9.3）：对任意文本做静态检查，零写盘。
+// 高频调用（防抖后仍每键级），不走 react-query 缓存，页面自管节流。
 export function docValidate(skillId: number, contents: string): Promise<DocCheckReport> {
   return libraryDocValidate(skillId, contents);
 }
 
-/// 保存 SKILL.md：后端先校验（错误拒绝）→ 写 .bak → 写入 → 单 skill
-/// 增量重扫；成功后统一失效预览 / 库 / 安全扫描 / 成本估算。
+// 保存 SKILL.md：后端先校验（错误拒绝）→ 写 .bak → 写入 → 单 skill
+// 增量重扫；成功后统一失效预览 / 库 / 安全扫描 / 成本估算。
 export function useDocSave() {
   const qc = useQueryClient();
   return useMutation<DocWriteOutcome, Error, { skillId: number; contents: string }>({
@@ -244,8 +246,8 @@ export function useUpdateApply() {
 // 专业面板（§9）：安全扫描（只提示不阻断）与上下文成本
 // ---------------------------------------------------------------------------
 
-/// 单个 skill 的安全扫描：打开卡片 / 详情页时懒加载触发，
-/// TanStack 缓存 + 后端缓存双保险，重复访问零额外开销。
+// 单个 skill 的安全扫描：打开卡片 / 详情页时懒加载触发，
+// TanStack 缓存 + 后端缓存双保险，重复访问零额外开销。
 export function useSecurityReport(skillId: number) {
   return useQuery({
     queryKey: queryKeys.security(skillId),
@@ -256,7 +258,7 @@ export function useSecurityReport(skillId: number) {
   });
 }
 
-/// 全库安全概览（工具箱顶部徽章）。
+// 全库安全概览（工具箱顶部徽章）。
 export function useSecurityOverview() {
   return useQuery({
     queryKey: queryKeys.securityOverview,
@@ -266,7 +268,7 @@ export function useSecurityOverview() {
   });
 }
 
-/// 上下文成本报告（§9.2；估算值）。
+// 上下文成本报告（§9.2；估算值）。
 export function useCostReport() {
   return useQuery({
     queryKey: queryKeys.cost,
@@ -279,7 +281,7 @@ export function useCostReport() {
 // 标签（K4）：全部 (skill, tag) 行 + 整组替换
 // ---------------------------------------------------------------------------
 
-/// 全部标签行；库 / 安装 / 删除 / 标签写入后统一失效。
+// 全部标签行；库 / 安装 / 删除 / 标签写入后统一失效。
 export function useTags() {
   return useQuery({ queryKey: queryKeys.tags, queryFn: libraryTagsList });
 }
@@ -292,8 +294,8 @@ export function usePresets() {
   return useQuery({ queryKey: queryKeys.presets, queryFn: presetsList });
 }
 
-/// 预设写（upsert / delete 合并命令）；返回操作后的全量列表并写缓存，
-/// 失效交给底层（presets_mut 每次都返回最新全量）。
+// 预设写（upsert / delete 合并命令）；返回操作后的全量列表并写缓存，
+// 失效交给底层（presets_mut 每次都返回最新全量）。
 export function usePresetMut() {
   const qc = useQueryClient();
   return useMutation<PresetRow[], Error, Parameters<typeof presetsMut>[0]>({
@@ -306,8 +308,8 @@ export function usePresetMut() {
   });
 }
 
-/// 整组替换某 skill 的标签（后端校验：trim / 去重 / ≤32 字符 / ≤16 个）。
-/// 校验失败（reject）时错误信息直接来自后端，页面 toast 展示。
+// 整组替换某 skill 的标签（后端校验：trim / 去重 / ≤32 字符 / ≤16 个）。
+// 校验失败（reject）时错误信息直接来自后端，页面 toast 展示。
 export function useSetTags() {
   const qc = useQueryClient();
   return useMutation({
@@ -329,7 +331,7 @@ export function useTrashList() {
   return useQuery({ queryKey: queryKeys.trash, queryFn: systemTrashList });
 }
 
-/// 恢复 trash 条目到中央库；真实执行（非 dry-run）成功后失效回收站与库。
+// 恢复 trash 条目到中央库；真实执行（非 dry-run）成功后失效回收站与库。
 export function useTrashRestore() {
   const qc = useQueryClient();
   return useMutation({
@@ -349,8 +351,8 @@ export function useCacheInspect() {
   return useQuery({ queryKey: queryKeys.cache, queryFn: systemCacheInspect });
 }
 
-/// 清理 cache：先 dry-run 预览（removed + freedBytes），确认后真实执行。
-/// `names = null` 清全部。
+// 清理 cache：先 dry-run 预览（removed + freedBytes），确认后真实执行。
+// `names = null` 清全部。
 export function useCacheClear() {
   const qc = useQueryClient();
   return useMutation({
@@ -364,7 +366,7 @@ export function useCacheClear() {
   });
 }
 
-/// 日志导出（§9.4）：返回 zip 落盘路径，页面展示并引导打开 logs 目录。
+// 日志导出（§9.4）：返回 zip 落盘路径，页面展示并引导打开 logs 目录。
 export function useLogsExport() {
   return useMutation({ mutationFn: systemLogsExport });
 }

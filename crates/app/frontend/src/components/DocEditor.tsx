@@ -1,7 +1,7 @@
-/// SKILL.md 编辑器（§9.3）：CodeMirror 6（禁 Monaco）。
-/// - Markdown 高亮（@codemirror/lang-markdown），```yaml 围栏用真 yaml 解析高亮；
-/// - YAML frontmatter 装饰高亮（首段 `---` 区域：键着色 + 分隔符淡显 + 区域底色）；
-/// - 校验结果行内标记（错误行红 / 告警行蓝，来源 library_doc_validate 的行号）。
+// SKILL.md 编辑器（§9.3）：CodeMirror 6（禁 Monaco）。
+// - Markdown 高亮（@codemirror/lang-markdown），```yaml 围栏用真 yaml 解析高亮；
+// - YAML frontmatter 装饰高亮（首段 `---` 区域：键着色 + 分隔符淡显 + 区域底色）；
+// - 校验结果行内标记（错误行红 / 告警行蓝，来源 library_doc_validate 的行号）。
 
 import { useEffect, useMemo, useRef } from "react";
 import CodeMirror, {
@@ -20,7 +20,7 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { yaml } from "@codemirror/lang-yaml";
 import type { DocIssue } from "../api/ipc";
 
-/// ```yaml / ```yml 围栏内的真 YAML 解析高亮。
+// ```yaml / ```yml 围栏内的真 YAML 解析高亮。
 const yamlSupport = yaml();
 
 const mdLanguage = markdown({
@@ -36,8 +36,8 @@ const fmSep = Decoration.mark({ class: "sb-fm-sep" });
 const fmKey = Decoration.mark({ class: "sb-fm-key" });
 const fmLine = Decoration.line({ class: "sb-fm-line" });
 
-/// 首段 `---` … `---` 之间：整行底色 + `key:` 键着色 + `---` 淡显。
-/// 与后端 frontmatter 判定同规则（首行必须是 `---`）。
+// 首段 `---` … `---` 之间：整行底色 + `key:` 键着色 + `---` 淡显。
+// 与后端 frontmatter 判定同规则（首行必须是 `---`）。
 function buildFrontmatter(view: EditorView): DecorationSet {
   const doc = view.state.doc;
   const ranges: Range<Decoration>[] = [];
@@ -143,7 +143,7 @@ const editorTheme = EditorView.theme({
 export interface DocEditorProps {
   value: string;
   onChange: (value: string) => void;
-  /// 校验发现（错误 + 告警），行内标记数据源。
+  // 校验发现（错误 + 告警），行内标记数据源。
   errors: DocIssue[];
   warnings: DocIssue[];
 }
@@ -156,7 +156,7 @@ export default function DocEditor({ value, onChange, errors, warnings }: DocEdit
     [],
   );
 
-  /// 校验结果变化 → dispatch 行内标记（error 优先已在 diagField 内处理）。
+  // 校验结果变化 → dispatch 行内标记（error 优先已在 diagField 内处理）。
   const diagKey = useMemo(
     () =>
       [

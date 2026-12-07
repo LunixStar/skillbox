@@ -1,7 +1,7 @@
 //! system_*：路径打开 / 缓存 / 回收站（§8，6 个命令）。
 //!
 //! 【硬约束】`system_open_path` 只接受后端生成的路径 id
-//! （`central` / `trash` / `cache` / `logs` / `skill:<id>` / `tool:<id>`），
+//! （`central` / `trash` / `cache` / `logs` / `project` / `skill:<id>` / `tool:<id>`），
 //! 前端不得自由传路径（防路径穿越）。唯一例外：`http(s)://` URL
 //! （溯源页"打开仓库页面"）——scheme 白名单 + 拒绝空白 / 控制字符。
 
@@ -11,7 +11,7 @@ use skillbox_domain::{AppError, AppResult, SkillId, ToolId};
 use skillbox_engine::{
     cache_clear, cache_inspect, logs_export, tool_deploy_dir, trash_list, trash_restore,
     AuditEntry, CacheClearReport, CacheEntry, PathScope, ToolOverrides, TrashEntry,
-    TrashRestoreOutcome,
+    TrashRestoreOutcome, PROJECT_ROOT_KEY,
 };
 use tauri::State;
 
@@ -154,6 +154,13 @@ fn resolve_path_id(state: &AppState, id: &str) -> AppResult<PathBuf> {
             .ok_or_else(|| AppError::not_found(format!("skill #{sid} 不存在")))?;
         return Ok(meta.canonical_path);
     }
+    if id == "project" {
+        return state
+            .store
+            .get_setting(PROJECT_ROOT_KEY)?
+            .map(PathBuf::from)
+            .ok_or_else(|| AppError::not_found("未设置项目根"));
+    }
     if let Some(tool) = id.strip_prefix("tool:") {
         if tool.is_empty() {
             return Err(AppError::invalid_input("路径 id 缺少工具名: \"tool:\""));
@@ -166,7 +173,7 @@ fn resolve_path_id(state: &AppState, id: &str) -> AppResult<PathBuf> {
         );
     }
     Err(AppError::invalid_input(format!(
-        "未知的路径 id: {id:?}（只接受 central / trash / cache / logs / skill:<id> / tool:<id>）"
+        "未知的路径 id: {id:?}（只接受 central / trash / cache / logs / project / skill:<id> / tool:<id>）"
     )))
 }
 

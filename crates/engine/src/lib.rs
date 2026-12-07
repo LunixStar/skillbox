@@ -21,6 +21,7 @@ pub mod fix;
 pub mod install;
 pub mod ops;
 pub mod plugins;
+pub mod project;
 pub mod reconcile;
 pub mod scan;
 pub mod system;
@@ -51,6 +52,10 @@ pub use ops::{
     SetModePreview, ToolDeployDir, ToolDeployPreview, ToolRevokePreview,
 };
 pub use plugins::{PluginRegistry, RemoteSkill, SkillSourceProvider, WorkspaceProvider};
+pub use project::{
+    global_and_project_scan_roots, normalize_project_root, project_deploy_dir, project_scan_roots,
+    project_tool_dirs, ProjectToolDir, PROJECT_ROOT_KEY,
+};
 pub use reconcile::reconcile;
 pub use scan::scan;
 pub use system::{

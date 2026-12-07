@@ -1,5 +1,5 @@
-/// 技能库扫描对话框（结果 / 运行中）+ 标签过滤弹层：
-/// 从 LibraryPage 拆出以守住 600 行上限。
+// 技能库扫描对话框（结果 / 运行中）+ 标签过滤弹层：
+// 从 LibraryPage 拆出以守住 600 行上限。
 
 import { useMemo } from "react";
 import type { ScanProgress, ScanReport } from "../api/ipc";
@@ -9,7 +9,7 @@ import { Button, EmptyState, Modal, Skeleton } from "./ui";
 
 interface ScanResultModalProps {
   report: ScanReport;
-  /// 已入库（library + targets 去重后）仍未登记的发现目录。
+  // 已入库（library + targets 去重后）仍未登记的发现目录。
   unregistered: ScanReport["skills"];
   onClose: () => void;
   onRegister: (path: string, name: string | null) => void;
@@ -64,18 +64,18 @@ export function ScanRunningModal({ live, onClose }: { live: ScanProgress | null;
 interface TagFilterModalProps {
   open: boolean;
   onClose: () => void;
-  /// 当前选中的标签（多选 AND 语义：skill 需全部命中）。
+  // 当前选中的标签（多选 AND 语义：skill 需全部命中）。
   selected: string[];
   onToggle: (tag: string) => void;
   onClear: () => void;
 }
 
-/// 标签过滤弹层（K4）：全库标签去重排序 → 多选 chips，实时过滤列表。
-/// 无标签时诚实空态（提示先在详情页给 Skill 打标签）。
+// 标签过滤弹层（K4）：全库标签去重排序 → 多选 chips，实时过滤列表。
+// 无标签时诚实空态（提示先在详情页给 Skill 打标签）。
 export function TagFilterModal({ open, onClose, selected, onToggle, onClear }: TagFilterModalProps) {
   const tags = useTags();
   const { t } = useI18n();
-  /// 全库标签去重（保持首个出现顺序；skill_tags 行已按 tag 排序）。
+  // 全库标签去重（保持首个出现顺序；skill_tags 行已按 tag 排序）。
   const all = useMemo(() => [...new Set((tags.data ?? []).map((r) => r.tag))], [tags.data]);
   return (
     <Modal

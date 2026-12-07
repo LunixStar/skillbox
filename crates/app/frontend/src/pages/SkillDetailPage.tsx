@@ -1,7 +1,7 @@
-/// Skill 详情页（§9.4 + §9.3）：SKILL.md 预览/编辑（CodeMirror，校验行内
-/// 标记 + 底部问题列表，错误阻断保存）· 来源溯源 · 更新 · 部署状态。
-/// 更新语义按来源分派：git=fetch 比对（先看 diff 摘要再应用）、
-/// local=重新导入比对、archive=不支持在线更新（诚实提示）。
+// Skill 详情页（§9.4 + §9.3）：SKILL.md 预览/编辑（CodeMirror，校验行内
+// 标记 + 底部问题列表，错误阻断保存）· 来源溯源 · 更新 · 部署状态。
+// 更新语义按来源分派：git=fetch 比对（先看 diff 摘要再应用）、
+// local=重新导入比对、archive=不支持在线更新（诚实提示）。
 
 import { useEffect, useState, type CSSProperties } from "react";
 import {
@@ -89,7 +89,7 @@ export default function SkillDetailPage({ skill, onBack }: SkillDetailPageProps)
 
   const [checkResult, setCheckResult] = useState<UpdateCheckOutcome | null>(null);
   const [showApplyConfirm, setShowApplyConfirm] = useState(false);
-  /// 只读双栏 diff（REVIEW C.2 #7）。
+  // 只读双栏 diff（REVIEW C.2 #7）。
   const [showDiff, setShowDiff] = useState(false);
 
   // ------------------------------------------------------------------
@@ -99,14 +99,14 @@ export default function SkillDetailPage({ skill, onBack }: SkillDetailPageProps)
   const [draft, setDraft] = useState("");
   const [report, setReport] = useState<DocCheckReport | null>(null);
   const [validating, setValidating] = useState(false);
-  /// 丢弃未保存草稿前的确认（取消编辑 / 返回列表都会触发）。
+  // 丢弃未保存草稿前的确认（取消编辑 / 返回列表都会触发）。
   const [discardAction, setDiscardAction] = useState<null | (() => void)>(null);
 
   const savedText = doc.data ?? "";
   const dirty = editing && draft !== savedText;
   const hasErrors = (report?.errors.length ?? 0) > 0;
 
-  /// 防抖 350ms 实时校验（零写盘；失败静默不标红——保存时后端仍是权威闸门）。
+  // 防抖 350ms 实时校验（零写盘；失败静默不标红——保存时后端仍是权威闸门）。
   useEffect(() => {
     if (!editing) {
       return;
@@ -132,7 +132,7 @@ export default function SkillDetailPage({ skill, onBack }: SkillDetailPageProps)
     setReport(null);
   }
 
-  /// 取消编辑 / 返回：草稿有未保存改动先确认，避免静默丢失。
+  // 取消编辑 / 返回：草稿有未保存改动先确认，避免静默丢失。
   function requestDiscard(action: () => void) {
     if (dirty) {
       setDiscardAction(() => action);
@@ -228,7 +228,7 @@ export default function SkillDetailPage({ skill, onBack }: SkillDetailPageProps)
     openPath.mutate(`skill:${skill.id}`, { onError: (e) => toast.show(ipcError(e), "danger") });
   }
 
-  /// 缩写 revision（+ 「未记录」i18n）。
+  // 缩写 revision（+ 「未记录」i18n）。
   function shortRevision(rev: string | null): string {
     if (!rev) {
       return t("detail.revisionNone");
@@ -239,7 +239,7 @@ export default function SkillDetailPage({ skill, onBack }: SkillDetailPageProps)
   // ------------------------------------------------------------------
   // 渲染
   // ------------------------------------------------------------------
-  /// 安全体检（§9.1）：打开详情页即扫描（纯静态，只提示不阻断安装）。
+  // 安全体检（§9.1）：打开详情页即扫描（纯静态，只提示不阻断安装）。
   function renderSecurityCard() {
     return (
       <section className="sb-card p-4">

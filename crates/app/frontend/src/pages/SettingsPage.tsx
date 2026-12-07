@@ -1,6 +1,6 @@
-/// 设置页：界面语言（zh-CN / en）+ 外观主题（浅色 / 深色）+ 中央库入口。
-/// 语言持久化由 I18nProvider 的 setLang、主题由 ThemeProvider 的 setTheme
-/// 统一落 settings 表，此处只负责 UI。
+// 设置页：界面语言（zh-CN / en）+ 外观主题（浅色 / 深色）+ 中央库入口。
+// 语言持久化由 I18nProvider 的 setLang、主题由 ThemeProvider 的 setTheme
+// 统一落 settings 表，此处只负责 UI。
 
 import type { CSSProperties } from "react";
 import { FolderOpen } from "lucide-react";

@@ -1,5 +1,5 @@
-/// 主框架侧边栏（§11.3）：概览 / 技能库★ / 工具 / 体检 / 工具箱 / 设置，
-/// 底部为开发者入口。选中项：3px 蓝色左指示条 + primary-soft 底。
+// 主框架侧边栏（§11.3）：概览 / 技能库★ / 工具 / 体检 / 工具箱 / 设置，
+// 底部为开发者入口。选中项：3px 蓝色左指示条 + primary-soft 底。
 
 import {
   Bot,
@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Library as LibraryIcon,
   Palette,
+  FolderGit2,
   Settings as SettingsIcon,
   Stethoscope,
   Toolbox as ToolboxIcon,
@@ -17,6 +18,7 @@ import { useI18n } from "../i18n";
 export type ShellView =
   | "overview"
   | "library"
+  | "project"
   | "tools"
   | "doctor"
   | "toolbox"
@@ -33,6 +35,7 @@ interface NavItem {
 const MAIN_NAV: NavItem[] = [
   { key: "overview", labelKey: "sidebar.overview", icon: <LayoutDashboard size={16} /> },
   { key: "library", labelKey: "sidebar.library", icon: <LibraryIcon size={16} /> },
+  { key: "project", labelKey: "sidebar.project", icon: <FolderGit2 size={16} /> },
   { key: "tools", labelKey: "sidebar.tools", icon: <Bot size={16} /> },
   { key: "doctor", labelKey: "sidebar.doctor", icon: <Stethoscope size={16} /> },
   { key: "toolbox", labelKey: "sidebar.toolbox", icon: <ToolboxIcon size={16} /> },
@@ -47,7 +50,7 @@ const DEV_NAV: NavItem[] = [
 interface SidebarProps {
   view: ShellView;
   onSelect: (view: ShellView) => void;
-  /// dev 入口（设计系统 / IPC Tester）仅在 dev 构建可见（MainShell 路由守卫）。
+  // dev 入口（设计系统 / IPC Tester）仅在 dev 构建可见（MainShell 路由守卫）。
   showDev?: boolean;
 }
 

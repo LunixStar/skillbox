@@ -1,6 +1,6 @@
-/// 重新扫描流程 hook（从 LibraryPage 拆出以守住 600 行上限）：
-/// 启动 / 订阅扫描事件 / 轮询兜底，并派生「未登记的发现目录」。
-/// 库与部署数据直接走 react-query 缓存（与页面同一查询键，零额外 IPC）。
+// 重新扫描流程 hook（从 LibraryPage 拆出以守住 600 行上限）：
+// 启动 / 订阅扫描事件 / 轮询兜底，并派生「未登记的发现目录」。
+// 库与部署数据直接走 react-query 缓存（与页面同一查询键，零额外 IPC）。
 
 import { useEffect, useMemo, useState } from "react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
@@ -17,7 +17,7 @@ export type RescanState =
 export function useRescan(): {
   rescan: RescanState;
   setRescan: (s: RescanState) => void;
-  /// 扫描结果中尚未入库（library + targets 去重后）的发现目录。
+  // 扫描结果中尚未入库（library + targets 去重后）的发现目录。
   unregistered: ScanReport["skills"];
 } {
   const library = useLibrary();

@@ -1,6 +1,6 @@
-/// 主题（REVIEW C.2 #9）：深浅双主题，令牌正本在 index.css 的 CSS 变量。
-/// 本文件只负责「settings 表 `theme` 键 → `<html data-theme>`」的同步，
-/// 持久化与语言（i18n/index.tsx）同款：读取失败回退浅色，写入失败不阻断。
+// 主题（REVIEW C.2 #9）：深浅双主题，令牌正本在 index.css 的 CSS 变量。
+// 本文件只负责「settings 表 `theme` 键 → `<html data-theme>`」的同步，
+// 持久化与语言（i18n/index.tsx）同款：读取失败回退浅色，写入失败不阻断。
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { settingsGet, settingsSet } from "./api/ipc";
